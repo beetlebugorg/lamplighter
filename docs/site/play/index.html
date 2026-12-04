@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<!-- The play page: the game as one WebAssembly file (lamplighter.wasm,
+     made by `ztk bundle --target wasm`) in ztk.js of the ztk release.
+     Copyright (C) 2026 Jeremy Collins
+     SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Play Lamplighter</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #15122a; color: #f6ecd6; font: 16px/1.4 system-ui, sans-serif; }
+  #game { position: fixed; display: block; touch-action: none; }
+  #status { position: fixed; left: 0; right: 0; top: 40%; text-align: center; }
+  #back { position: fixed; left: 8px; bottom: 6px; color: #a89cc4; font-size: 13px; z-index: 2; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<p id="status">Loading the game.</p>
+<a id="back" href="../">Lamplighter docs</a>
+<script type="module">
+import { mount } from "./ztk.js";
+const status = document.getElementById("status");
+const touch = matchMedia("(pointer: coarse)").matches ? 1 : 0;
+// The game has a fixed logical size. The canvas gets the largest CSS
+// size with that aspect that fits the page, in the middle, and ztk.js
+// scales the game to the CSS size of the canvas.
+const GW = 482, GH = 267;
+const canvas = document.getElementById("game");
+const place = () => {
+  const k = Math.min(innerWidth / GW, innerHeight / GH);
+  canvas.style.width = `${Math.floor(GW * k)}px`;
+  canvas.style.height = `${Math.floor(GH * k)}px`;
+  canvas.style.left = `${Math.floor((innerWidth - GW * k) / 2)}px`;
+  canvas.style.top = `${Math.floor((innerHeight - GH * k) / 2)}px`;
+  return k;
+};
+const k0 = place();
+// ztk.js reads the scale of the canvas once, so a new size of the page
+// (a phone that turns) loads the page again.
+let timer = 0;
+addEventListener("resize", () => {
+  clearTimeout(timer);
+  timer = setTimeout(() => { if (Math.abs(place() / k0 - 1) > 0.05) location.reload(); }, 300);
+});
+try {
+  const app = await mount(canvas, {
+    wasm: "lamplighter.wasm",
+    size: [GW, GH],
+    theme: "dark",
+    script: `set ::app(touch) ${touch}`,
+  });
+  window.lamplighter = app;
+  status.remove();
+} catch (e) {
+  status.textContent = "The game did not start: " + e;
+}
+</script>
+</body>
+</html>

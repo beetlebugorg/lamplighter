@@ -1,0 +1,97 @@
+# The release of a tag vX.Y.Z: a program or an app for each platform that
+# a released ztk makes on a GitHub runner, with stable names so that the
+# links of the README work:
+#
+#   lamplighter-linux-x86_64.tar.gz    lamplighter-linux-arm64.tar.gz
+#   lamplighter-windows-x86_64.exe     lamplighter-android-arm64.apk
+#   lamplighter-macos-arm64.zip        lamplighter-macos-x86_64.zip
+#   lamplighter-web.zip
+#
+# The notes come from the section of the version in CHANGELOG.md. The
+# Android app has the debug key of the runner. iOS is not in a release
+# yet (docs/build.md).
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+env:
+  ZTK_VERSION: 1.0.0-beta.8
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Get ztcl and ztk
+        run: tools/get-tools.sh x86_64-linux-musl "$RUNNER_TEMP/tools" && echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+      - name: Tests
+        run: ztcl test && ztk --headless --exit-after-frames 2 tests/tk/smoke.tcl
+      - name: Bundles
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          mkdir -p out stage
+          cp LICENSE stage/
+          app="--allow file,channels --version $v main.tcl core ui"
+          ztk bundle --yes --target x86_64-linux -o stage/lamplighter $app
+          tar -czf out/lamplighter-linux-x86_64.tar.gz -C stage lamplighter LICENSE
+          rm stage/lamplighter
+          ztk bundle --yes --target aarch64-linux -o stage/lamplighter $app
+          tar -czf out/lamplighter-linux-arm64.tar.gz -C stage lamplighter LICENSE
+          ztk bundle --yes --target x86_64-windows -o out/lamplighter-windows-x86_64.exe $app
+          ztk bundle --yes --target aarch64-linux-android --id org.beetlebug.lamplighter -o out/lamplighter-android-arm64.apk $app
+      - name: Web build
+        run: |
+          cd "$RUNNER_TEMP"
+          npm pack "@beetlebug/ztk@$ZTK_VERSION"
+          tar -xzf "beetlebug-ztk-$ZTK_VERSION.tgz"
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p web
+          cp "$RUNNER_TEMP/package/ztk.js" "$RUNNER_TEMP/package/webgpu.js" docs/site/play/index.html LICENSE web/
+          ztk bundle --target wasm --runner "$RUNNER_TEMP/package/ztk.wasm" -o web/lamplighter.wasm main.tcl core ui
+          (cd web && zip -qr ../out/lamplighter-web.zip .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: out/*
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get ztk
+        run: tools/get-tools.sh aarch64-macos "$RUNNER_TEMP/tools" ztk && echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+      - name: Apps
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          mkdir -p out arm x86
+          ztk bundle --yes --target aarch64-macos --name Lamplighter --id org.beetlebug.lamplighter --version "$v" --allow file,channels -o arm/Lamplighter.app main.tcl core ui
+          ztk bundle --yes --target x86_64-macos --name Lamplighter --id org.beetlebug.lamplighter --version "$v" --allow file,channels -o x86/Lamplighter.app main.tcl core ui
+          ditto -c -k --keepParent arm/Lamplighter.app out/lamplighter-macos-arm64.zip
+          ditto -c -k --keepParent x86/Lamplighter.app out/lamplighter-macos-x86_64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: out/*
+  publish:
+    needs: [linux, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Notes
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          awk -v v="$v" '$0 ~ "^## " { on = index($0, v) > 0; next } on' CHANGELOG.md > notes.md
+          cd dist && sha256sum * > SHA256SUMS
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --title "Lamplighter ${GITHUB_REF_NAME#v}" --notes-file notes.md dist/*

@@ -1,0 +1,23 @@
+# The tests of each push and pull request: the core with ztcl, and the
+# view with ztk headless. The tools come from the releases of ztcl and
+# ztk, checked against their SHA256SUMS.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get ztcl and ztk
+        run: tools/get-tools.sh x86_64-linux-musl "$RUNNER_TEMP/tools" && echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+      - name: Core tests
+        run: ztcl test
+      - name: View test (headless)
+        run: ztk --headless --exit-after-frames 2 tests/tk/smoke.tcl
+      - name: Captures
+        run: tools/shots.sh "$RUNNER_TEMP/shots"

@@ -1,0 +1,54 @@
+# The docs site on GitHub Pages: the pages of docs/, the captures, and
+# the play page with the web build of the game. The web build uses
+# ztk.wasm and ztk.js of the npm package @beetlebug/ztk of the pinned
+# version (npm checks the integrity of the package).
+name: Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+env:
+  ZTK_VERSION: 1.0.0-beta.8
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Get ztcl and ztk
+        run: tools/get-tools.sh x86_64-linux-musl "$RUNNER_TEMP/tools" && echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+      - name: Tests
+        run: ztcl test
+      - name: Pages
+        run: ztcl --allow file,channels --tclsh tools/site.tcl _site
+      - name: Captures
+        run: tools/shots.sh _site/images
+      - name: Web build
+        run: |
+          cd "$RUNNER_TEMP"
+          npm pack "@beetlebug/ztk@$ZTK_VERSION"
+          tar -xzf "beetlebug-ztk-$ZTK_VERSION.tgz"
+          cd "$GITHUB_WORKSPACE"
+          cp "$RUNNER_TEMP/package/ztk.js" "$RUNNER_TEMP/package/webgpu.js" _site/play/
+          ztk bundle --target wasm --runner "$RUNNER_TEMP/package/ztk.wasm" -o _site/play/lamplighter.wasm main.tcl core ui
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
