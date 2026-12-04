@@ -21,6 +21,7 @@
 #   crumbhide SCENE N        a board breaks
 #   crumbshow SCENE N        a board comes back
 #   tilehit SCENE            a falling tile hit the hero
+#   oil SCENE K              drop K of oil is taken
 #
 # app(sfx) gets the name of each sound, and app(music) the name of the
 # music. The core has no random: the same inputs give the same frames.
@@ -54,7 +55,7 @@ proc say {a b} {
 proc lvl {} { lindex $::levels $::g(level) 1 }
 # The parts of the current street, read once when you enter it.
 proc loadStreet {} {
-    foreach what {name blocks ledges lamps springs boats crumbles water winds tiles lifts bridges} v [lindex [lvl] $::g(scene)] { set ::cur($what) $v }
+    foreach what {name blocks ledges lamps springs boats crumbles water winds tiles lifts bridges oil} v [lindex [lvl] $::g(scene)] { set ::cur($what) $v }
 }
 proc data {what} { return $::cur($what) }
 
@@ -62,7 +63,7 @@ proc data {what} { return $::cur($what) }
 proc startLevel {n} {
     global g h app lit crumb
     array set g [list state play level $n scene 0 dark 0 frames 0 shake 0 freeze 0 clear 0 msgT 120 auto $app(touch) cam 0 paused 0]
-    array unset lit; array unset crumb
+    array unset lit; array unset crumb; array unset ::got
     set app(music) play
     array set h {x 24 y 150 vx 0 vy 0 ground 0 coyote 0 buffer 0 face 1 sx 1 sy 1 ride -1 crumble -1 lift -1 liftY 0}
     array set h {spawnS 0 spawnX 24 spawnY 150}
@@ -233,6 +234,19 @@ proc step {} {
         }
         incr k
     }
+    # The drops of oil: each one pushes the night back a little.
+    set k 0
+    foreach o [data oil] {
+        lassign $o ox oy
+        if {![info exists ::got($g(scene),$k)] && abs($h(x) - $ox) < 9 && abs($h(y) - 4 - $oy) < 16} {
+            set ::got($g(scene),$k) 1
+            set g(dark) [expr {max(0.0, $g(dark) - 0.05)}]
+            emit oil $g(scene) $k
+            burst $ox $oy 6 #ffb35c 0.3
+            sfx oil
+        }
+        incr k
+    }
     # The edges of a street.
     set last [expr {[llength [lvl]] - 1}]
     if {$h(x) > $::W - 4} {
@@ -256,6 +270,23 @@ proc step {} {
     if {$h(ground) && abs($h(vx)) > 1 && [incr h(step)] % 14 == 0} { sfx step }
 }
 
+# The drops of oil of the level: {taken all}.
+proc oilCount {} {
+    set all 0
+    foreach s [lvl] { incr all [llength [lindex $s 12]] }
+    list [array size ::got] $all
+}
+
+# 1 when the run of hand level n that ended at secs met its goal.
+proc goalMet {n secs} {
+    lassign [lindex $::levels $n 2] kind v
+    switch -- $kind {
+        oil { lassign [oilCount] took all; expr {$took == $all} }
+        time { expr {$secs <= $v} }
+        default { return 0 }
+    }
+}
+
 proc allLit {} {
     global lit g
     set i 0
@@ -271,10 +302,15 @@ proc finish {} {
     set new [expr {![info exists best($n)] || $secs < $best($n)}]
     if {$new} { set best($n) [format %.1f $secs] }
     set g(unlocked) [expr {max($g(unlocked), min([handCount], $n + 2))}]
+    lassign [oilCount] took all
+    if {![info exists ::oilBest($n)] || $took > $::oilBest($n)} { set ::oilBest($n) $took }
+    set met [goalMet $n $secs]
+    if {$met} { set ::goalDone($n) 1 }
     save
     set g(state) clear; set app(music) ""; sfx win
     set g(shake) 0
-    say "[lindex $::levels $n 0] is lit" "[format %.1f $secs] s[expr {$new ? "  new best" : "  best $best($n) s"}]   [expr {$app(touch) ? "Tap: next" : "A: next"}]"
+    set goal [expr {[goalText $n] eq "" ? "" : "   goal [expr {$met ? "done" : "missed"}]"}]
+    say "[lindex $::levels $n 0] is lit" "[format %.1f $secs] s[expr {$new ? "  new best" : "  best $best($n) s"}]   oil $took/$all$goal   [expr {$app(touch) ? "Tap: next" : "A: next"}]"
 }
 
 # The input of a hand level. key is left, right, a, up, or b, and on is

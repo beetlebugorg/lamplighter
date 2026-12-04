@@ -5,13 +5,13 @@
 source [file join [file dirname [info script]] .. levels load.tcl]
 
 proc fresh {} {
-    array unset ::best; array unset ::sbest
+    array unset ::best; array unset ::sbest; array unset ::oilBest; array unset ::goalDone
     set ::g(unlocked) 1; set ::run(best) 0; set ::run(next) 1; set ::lastEntry -1
 }
 
 test save-1.1 {the save text of a new game} -setup fresh -body {
     save
-} -result {version 2 unlocked 1 best {} run 0 seed 1 streets {} last -1}
+} -result {version 2 unlocked 1 best {} run 0 seed 1 streets {} last -1 oil {} goals {}}
 
 test save-1.2 {a save goes back with restore} -setup fresh -body {
     set best(0) 21.4; set sbest(3) {40.2 2}; set g(unlocked) 3; set run(best) 410; set run(next) 9
@@ -96,10 +96,39 @@ test progress-1.2 {an entry opens when one of the three before it is done} -setu
 test progress-1.3 {continue gives the first open entry that is not done} -setup fresh -body {
     set best(0) 20.0; set best(1) 30.0
     list [continueAt] [doneCount] [stars 0] [stars 2]
-} -result {2 2 3 0}
+} -result {2 2 1 0}
 
 test progress-1.4 {the stars of a street come from its save} -setup fresh -body {
     set sbest(0) {50.0 2}
     set n [handCount]
     list [done $n] [stars $n] [stars [expr {$n + 1}]]
 } -result {1 2 0}
+
+test progress-2.1 {a hand level has a star for the gate, the goal, and each drop of oil} -setup fresh -body {
+    set best(0) 20.0
+    set a [stars 0]
+    set ::goalDone(0) 1
+    set b [stars 0]
+    set ::oilBest(0) 99
+    list $a $b [stars 0]
+} -result {1 2 3}
+
+test progress-2.2 {the oil and the goals go through a save} -setup fresh -body {
+    set best(1) 30.0; set ::oilBest(1) 2; set ::goalDone(1) 1
+    set text [save]
+    fresh
+    restore $text
+    list $::oilBest(1) [info exists ::goalDone(1)]
+} -result {2 1}
+
+test progress-2.3 {a run that takes each drop of oil meets the goal oil all} -setup fresh -body {
+    startLevel 0
+    set n 0
+    foreach s [lvl] { foreach o [lindex $s 12] { set ::got($n,[incr k($n)]) 1 } ; incr n }
+    list [lindex $::levels 0 2] [goalMet 0 999] [oilCount]
+} -result {{oil all} 1 {4 4}}
+
+test progress-2.4 {the goal time is met only by the gate before the time} -setup fresh -body {
+    startLevel 1
+    list [lindex $::levels 1 2] [goalMet 1 12.5] [goalMet 1 13.5]
+} -result {{time 13} 1 0}

@@ -62,6 +62,7 @@ proc show {kind args} {
         burst { particles {*}$args }
         crumbshake { lassign $args s n dx; .nb.s$s move cr$n $dx 0 }
         crumbhide { lassign $args s n; .nb.s$s itemconfigure cr$n -state hidden }
+        oil { lassign $args s n; .nb.s$s itemconfigure oil$n -state hidden; .nb.s$s itemconfigure oilg$n -state hidden }
         crumbshow { lassign $args s n; .nb.s$s itemconfigure cr$n -state normal }
         piece { drawPiece {*}$args }
         unpiece { .nb.s0 delete pc[lindex $args 0] }
@@ -80,7 +81,7 @@ proc street {i} {
     global levels g W H dusk ink
     set c .nb.s$i
     $c delete all
-    lassign [lindex $levels $g(level) 1 $i] name blocks ledges lamps springs boats crumbles water winds tiles lifts bridges
+    lassign [lindex $levels $g(level) 1 $i] name blocks ledges lamps springs boats crumbles water winds tiles lifts bridges oil
     backdrop $c $i
     foreach wt $water { lassign $wt x0 x1; $c create rectangle $x0 206 $x1 $H -width 0 -fill $ink(water) -tags water
         for {set x [expr {$x0 + 6}]} {$x < $x1 - 6} {incr x 18} { $c create line $x 210 [expr {$x + 8}] 210 -fill #6a86c8 -width 2 -tags ripple } }
@@ -101,6 +102,14 @@ proc street {i} {
         $c create polygon $x0 $y $x1 $y [expr {$x1 - 6}] [expr {$y + 8}] [expr {$x0 + 6}] [expr {$y + 8}] -fill #a0703c -outline #d09a5a -tags "boat bt$n"
         incr n }
     drawHazards $c $blocks $winds $tiles $lifts $bridges
+    # The drops of oil: a small flask with a glow.
+    set k 0
+    foreach o $oil {
+        lassign $o x y
+        $c create oval [expr {$x - 7}] [expr {$y - 7}] [expr {$x + 7}] [expr {$y + 7}] -width 0 -fill #3a2a3a -tags "oil oilg$k"
+        $c create polygon $x [expr {$y - 6}] [expr {$x + 4}] [expr {$y + 1}] [expr {$x + 3}] [expr {$y + 4}] [expr {$x - 3}] [expr {$y + 4}] [expr {$x - 4}] [expr {$y + 1}] -fill #ffb35c -outline #ffe2a8 -tags "oil oil$k"
+        incr k
+    }
     foreach s $springs { lassign $s x y
         $c create rectangle [expr {$x - 9}] [expr {$y - 5}] [expr {$x + 9}] $y -width 0 -fill #5fb27a -tags spring
         $c create rectangle [expr {$x - 9}] [expr {$y - 7}] [expr {$x + 9}] [expr {$y - 5}] -width 0 -fill #a6e6b2 -tags spring }
@@ -200,7 +209,8 @@ proc start {n} {
     tabtext
     .nb select 0
     flush
-    say [lindex $levels $n 0] "Level [expr {$n + 1}] of [handCount]"
+    set goal [goalText $n]
+    say [lindex $levels $n 0] "Level [expr {$n + 1}] of [handCount][expr {$goal eq "" ? "" : "   Goal: $goal"}]"
     flush
 }
 
