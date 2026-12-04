@@ -247,7 +247,7 @@ proc finish {} {
     set n $g(level)
     set new [expr {![info exists best($n)] || $secs < $best($n)}]
     if {$new} { set best($n) [format %.1f $secs] }
-    set g(unlocked) [expr {max($g(unlocked), min(5, $n + 2))}]
+    set g(unlocked) [expr {max($g(unlocked), min([handCount], $n + 2))}]
     save
     set g(state) clear; set app(music) ""; sfx win
     set g(shake) 0

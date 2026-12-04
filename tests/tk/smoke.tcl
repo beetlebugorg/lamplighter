@@ -11,7 +11,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 set here [file dirname [info script]]
-source [file join $here .. .. core load.tcl]
+source [file join $here .. .. levels load.tcl]
 foreach f {view input} { source [file join $here .. .. ui $f.tcl] }
 set fails 0
 proc check {name got want} {
@@ -75,7 +75,7 @@ check pause-key-resumes $g(paused) 0
 input pause press; input down press; input down press; input a press
 check pause-title $g(state) title
 check title-menu [llength [.nb.s0 find withtag menu]] [llength [titleEntries]]
-playLevel 5
+playLevel [handCount]
 check street-run $g(state) run
 frames 4000
 check street-done $g(state) streetclear

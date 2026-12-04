@@ -26,9 +26,9 @@ ztk --headless --exit-after-frames 2 tests/tk/smoke.tcl     # the view and the i
 ## Make a program or an app
 
 ```sh
-ztk bundle -o lamplighter --allow file,channels main.tcl core ui
-ztk bundle --yes --target x86_64-windows -o lamplighter.exe --allow file,channels main.tcl core ui
-ztk bundle --yes --target aarch64-linux-android -o lamplighter.apk --id org.beetlebug.lamplighter --allow file,channels main.tcl core ui
+ztk bundle -o lamplighter --allow file,channels main.tcl core ui levels
+ztk bundle --yes --target x86_64-windows -o lamplighter.exe --allow file,channels main.tcl core ui levels
+ztk bundle --yes --target aarch64-linux-android -o lamplighter.apk --id org.beetlebug.lamplighter --allow file,channels main.tcl core ui levels
 ```
 
 `--yes` downloads the runtime of the target from the ztk release and checks its signature. Make the macOS app on a Mac, so that `codesign` signs it.
@@ -37,7 +37,7 @@ ztk bundle --yes --target aarch64-linux-android -o lamplighter.apk --id org.beet
 
 ```sh
 npm pack @beetlebug/ztk@1.0.0-beta.8     # ztk.wasm and ztk.js
-ztk bundle --target wasm --runner package/ztk.wasm -o lamplighter.wasm main.tcl core ui
+ztk bundle --target wasm --runner package/ztk.wasm -o lamplighter.wasm main.tcl core ui levels
 ```
 
 Serve `lamplighter.wasm`, `ztk.js`, `webgpu.js`, and `docs/site/play/index.html` from one folder.

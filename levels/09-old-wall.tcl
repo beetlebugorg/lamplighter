@@ -1,0 +1,23 @@
+# Old wall: an arch with a board, the rampart over a moat, and the watchtower.
+#
+# Copyright (C) 2026 Jeremy Collins
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+level {Old Wall} {
+    street {Gate Arch} {
+        blocks {{0 196 140} {140 150 200} {200 196 472}}
+        lamps {{170 120} {280 110}}
+        crumbles {{240 140 320}}
+    }
+    street Rampart {
+        blocks {{0 196 60} {60 146 200} {260 146 400} {400 196 472}}
+        lamps {{130 116} {330 116}}
+        water {{200 260}}
+    }
+    street Watchtower {
+        blocks {{0 196 472}}
+        ledges {{60 100 140} {180 130 250} {290 100 360}}
+        lamps {{100 70} {325 70}}
+        springs {{80 196}}
+    }
+}

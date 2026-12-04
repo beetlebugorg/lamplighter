@@ -35,7 +35,7 @@ jobs:
           v=${GITHUB_REF_NAME#v}
           mkdir -p out stage
           cp LICENSE stage/
-          app="--allow file,channels --version $v main.tcl core ui"
+          app="--allow file,channels --version $v main.tcl core ui levels"
           ztk bundle --yes --target x86_64-linux -o stage/lamplighter $app
           tar -czf out/lamplighter-linux-x86_64.tar.gz -C stage lamplighter LICENSE
           rm stage/lamplighter
@@ -51,7 +51,7 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           mkdir -p web
           cp "$RUNNER_TEMP/package/ztk.js" "$RUNNER_TEMP/package/webgpu.js" docs/site/play/index.html LICENSE web/
-          ztk bundle --target wasm --runner "$RUNNER_TEMP/package/ztk.wasm" -o web/lamplighter.wasm main.tcl core ui
+          ztk bundle --target wasm --runner "$RUNNER_TEMP/package/ztk.wasm" -o web/lamplighter.wasm main.tcl core ui levels
           (cd web && zip -qr ../out/lamplighter-web.zip .)
       - uses: actions/upload-artifact@v4
         with:
@@ -67,8 +67,8 @@ jobs:
         run: |
           v=${GITHUB_REF_NAME#v}
           mkdir -p out arm x86
-          ztk bundle --yes --target aarch64-macos --name Lamplighter --id org.beetlebug.lamplighter --version "$v" --allow file,channels -o arm/Lamplighter.app main.tcl core ui
-          ztk bundle --yes --target x86_64-macos --name Lamplighter --id org.beetlebug.lamplighter --version "$v" --allow file,channels -o x86/Lamplighter.app main.tcl core ui
+          ztk bundle --yes --target aarch64-macos --name Lamplighter --id org.beetlebug.lamplighter --version "$v" --allow file,channels -o arm/Lamplighter.app main.tcl core ui levels
+          ztk bundle --yes --target x86_64-macos --name Lamplighter --id org.beetlebug.lamplighter --version "$v" --allow file,channels -o x86/Lamplighter.app main.tcl core ui levels
           ditto -c -k --keepParent arm/Lamplighter.app out/lamplighter-macos-arm64.zip
           ditto -c -k --keepParent x86/Lamplighter.app out/lamplighter-macos-x86_64.zip
       - uses: actions/upload-artifact@v4

@@ -199,7 +199,7 @@ proc start {n} {
     tabtext
     .nb select 0
     flush
-    say [lindex $levels $n 0] "Level [expr {$n + 1}] of 5"
+    say [lindex $levels $n 0] "Level [expr {$n + 1}] of [handCount]"
     flush
 }
 
@@ -596,7 +596,7 @@ proc runStart {{street {}}} {
 proc playLevel {n} {
     startedEntry $n
     set ::g(level) $n
-    if {$n < 5} { start $n } else { runStart [streetOf $n]; set ::g(level) $n }
+    if {$n < [handCount]} { start $n } else { runStart [streetOf $n]; set ::g(level) $n }
 }
 
 # The weather: 16 drops, flakes, or fireflies over the street.

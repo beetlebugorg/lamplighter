@@ -33,7 +33,7 @@ test rules-1.3 {the core opens no file} -body {
 
 test rules-1.4 {each source file has the SPDX line} -body {
     set bad {}
-    foreach f [concat [glob -directory $dir *.tcl] [glob -directory [file join $dir .. ui] *.tcl] [glob -directory [file join $dir .. tools] *.tcl] [list [file join $dir .. main.tcl]]] {
+    foreach f [concat [glob -directory $dir *.tcl] [glob -directory [file join $dir .. ui] *.tcl] [glob -directory [file join $dir .. tools] *.tcl] [glob -directory [file join $dir .. levels] *.tcl] [list [file join $dir .. main.tcl]]] {
         set fh [open $f]; set t [read $fh]; close $fh
         if {[string first "SPDX-License-Identifier: AGPL-3.0-or-later" $t] < 0} { lappend bad [file tail $f] }
     }

@@ -39,7 +39,7 @@ jobs:
           tar -xzf "beetlebug-ztk-$ZTK_VERSION.tgz"
           cd "$GITHUB_WORKSPACE"
           cp "$RUNNER_TEMP/package/ztk.js" "$RUNNER_TEMP/package/webgpu.js" _site/play/
-          ztk bundle --target wasm --runner "$RUNNER_TEMP/package/ztk.wasm" -o _site/play/lamplighter.wasm main.tcl core ui
+          ztk bundle --target wasm --runner "$RUNNER_TEMP/package/ztk.wasm" -o _site/play/lamplighter.wasm main.tcl core ui levels
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

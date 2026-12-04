@@ -2,6 +2,7 @@
 
 ## 0.2.0 (unreleased)
 
+- **Level files and 5 new levels (#4):** each hand level is a file of `levels/`, which the core checks part by part, with the file and the line in an error. Rooftops, The Canal, Market Square, Old Wall, and Lantern Hill are new. `tools/solve.tcl` found a route for each, and the tests replay the 10 routes.
 - **Save and continue (#3):** the save goes through `ztk::game save` in the data folder of the app, and the play page keeps it in the local storage of the browser. Continue goes to the entry that the player started last, when it is open and not done. A save of 0.1.0 is read and moved, and a save of an unknown version or a bad save gives a new game.
 - **Title and pause (#2):** the title is a menu of Continue, All streets, Endless street, and Quit on a desktop. Escape, Enter, or the mark "II" pauses a level or a run, and the pause has Resume, Restart, and Title. A window that goes to the background pauses the game.
 

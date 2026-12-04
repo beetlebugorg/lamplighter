@@ -3,7 +3,7 @@
 #
 # Copyright (C) 2026 Jeremy Collins
 # SPDX-License-Identifier: AGPL-3.0-or-later
-source [file join [file dirname [info script]] .. core load.tcl]
+source [file join [file dirname [info script]] .. levels load.tcl]
 
 # A street of one block for the tests: hand level 0 with its first
 # street replaced, so the level data stays as it is.

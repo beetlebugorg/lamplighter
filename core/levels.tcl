@@ -8,36 +8,62 @@
 # The canvas size of one street.
 set W 472; set H 232
 
-# The levels. Each street has blocks {x0 top x1} that go to the floor,
-# ledges {x0 y x1} that you can jump up through, lamps {x y}, springs
-# {x y}, boats {x0 y x1 dx frames} that swing, crumbling boards {x0 y x1},
-# and water {x0 x1}. The gate is at the right of the last street.
-set levels {
-    {"Lantern Lane" {
-        {Gatehouse {{0 196 472}} {} {{236 166}} {} {} {} {}}
-        {Bakery {{0 196 180} {180 176 300} {300 196 472}} {} {{240 146} {420 166}} {} {} {} {}}
+# The hand levels: {name streets}, one for each file of levels/, in the
+# order of levels/load.tcl. Each street is {name blocks ledges lamps
+# springs boats crumbles water}: blocks {x0 top x1} that go to the
+# floor, ledges {x0 y x1} that you can jump up through, lamps {x y},
+# springs {x y}, boats {x0 y x1 dx frames} that swing, crumbling boards
+# {x0 y x1}, and water {x0 x1}. The gate is at the right of the last
+# street.
+set levels {}
+
+# The parts of a street and the count of numbers of each part.
+set partSize {blocks 3 ledges 3 lamps 2 springs 2 boats 5 crumbles 3 water 2}
+
+# Reads the text of one level: a list of `street NAME {PART LIST ...}`.
+# file and line give the place of the text for an error. Gives the level
+# {name streets}, or an error "FILE:LINE: TEXT" with the line of the
+# street that has the fault.
+proc parseLevel {name body {file level} {line 1}} {
+    global W H partSize
+    set fail {{what {street ""}} {
+        upvar 1 body body file file line line
+        set at [expr {$street eq "" ? -1 : [string first "street $street" $body]}]
+        if {$at < 0} { set at [string first $street $body] }
+        set n [expr {$line + ($at < 0 ? 0 : [regexp -all \n [string range $body 0 $at]])}]
+        return -code error -errorcode {LAMPLIGHTER LEVEL} "$file:$n: $what"
     }}
-    {"Mill Steps" {
-        {Millrace {{0 196 150} {250 196 472}} {{150 170 250}} {{200 140} {400 166}} {} {} {} {{150 250}}}
-        {Mill {{0 196 472}} {{120 160 200} {230 124 310} {340 88 420}} {{380 58}} {{60 196}} {} {} {}}
-        {Granary {{0 196 120} {120 150 240} {240 196 472}} {} {{180 120} {360 166}} {} {} {} {}}
-    }}
-    {"The Ford" {
-        {Bank {{0 196 110} {390 196 472}} {} {{60 166} {430 166}} {} {{140 190 196 120 110}} {} {{110 390}}}
-        {Shallows {{0 196 80} {420 196 472}} {{196 150 276}} {{236 120}} {} {{90 190 146 90 90} {300 190 356 -80 100}} {} {{80 420}}}
-        {"Far Bank" {{0 196 472}} {{160 160 230} {270 128 340}} {{300 98} {440 166}} {} {} {} {}}
-    }}
-    {"Bell Tower" {
-        {Square {{0 196 472}} {{90 166 160} {200 140 270}} {{235 110}} {{360 196}} {} {} {}}
-        {Stairwell {{0 196 90} {380 196 472}} {} {{430 166}} {} {} {{100 176 160} {180 150 240} {260 124 320} {330 150 380}} {{90 380}}}
-        {Belfry {{0 196 472}} {{60 160 130} {160 124 230} {270 92 340} {370 60 440}} {{405 30} {100 130}} {} {} {} {}}
-    }}
-    {"Hilltop" {
-        {Orchard {{0 196 130} {210 176 300} {380 196 472}} {} {{255 146} {430 166}} {{100 196}} {} {} {{130 210} {300 380}}}
-        {Ridge {{0 196 70} {410 196 472}} {} {{240 60}} {} {{80 186 160 100 120} {250 160 330 -110 140}} {{190 120 240}} {{70 410}}}
-        {Summit {{0 196 472}} {{110 166 180} {220 136 290} {330 106 400}} {{365 76} {150 136} {40 166}} {{40 196}} {} {} {}}
-    }}
+    if {[catch {llength $body} len]} { apply $fail "the level is not a list" }
+    if {$len % 3 || $len == 0} { apply $fail "a level is a list of street NAME PARTS" }
+    if {$len / 3 > 3} { apply $fail "a level has at most 3 streets" }
+    set streets {}
+    foreach {word sname parts} $body {
+        if {$word ne "street"} { apply $fail "\"$word\" is not \"street\"" $sname }
+        if {[catch {dict size $parts}]} { apply $fail "the parts of $sname are not a dict" $sname }
+        set out [list $sname]
+        dict for {k v} $parts { if {![dict exists $partSize $k]} { apply $fail "unknown part \"$k\" in $sname" $sname } }
+        foreach {k size} $partSize {
+            set list [expr {[dict exists $parts $k] ? [dict get $parts $k] : {}}]
+            foreach p $list {
+                if {[llength $p] != $size} { apply $fail "a part of $k in $sname has [llength $p] numbers, not $size" $sname }
+                foreach v $p { if {![string is double -strict $v]} { apply $fail "\"$v\" in $k of $sname is not a number" $sname } }
+                switch $k {
+                    lamps - springs { lassign $p x y; set ok [expr {$x >= 0 && $x <= $W && $y >= 0 && $y <= $H}] }
+                    water { lassign $p x0 x1; set ok [expr {$x0 >= 0 && $x1 <= $W && $x0 < $x1}] }
+                    boats { lassign $p x0 y x1; set ok [expr {$x0 < $x1 && $y >= 0 && $y <= $H}] }
+                    default { lassign $p x0 y x1; set ok [expr {$x0 >= 0 && $x1 <= $W && $x0 < $x1 && $y >= 0 && $y <= $H}] }
+                }
+                if {!$ok} { apply $fail "a part of $k in $sname is outside the street: $p" $sname }
+            }
+            lappend out $list
+        }
+        lappend streets $out
+    }
+    list $name $streets
 }
+
+# The count of hand levels: the first entries of the picker.
+proc handCount {} { llength $::levels }
 
 # The streets of the generator that ship with the game, from easy to
 # hard: {name seed length style mods theme diff}. Length is the count of
@@ -89,12 +115,12 @@ set streets {
 }
 
 # The entries of the picker: the hand levels first, then the streets.
-proc count {} { expr {5 + [llength $::streets]} }
-proc streetOf {n} { lindex $::streets [expr {$n - 5}] }
-proc levelName {n} { expr {$n < 5 ? [lindex $::levels $n 0] : [lindex [streetOf $n] 0]} }
-proc levelMods {n} { expr {$n < 5 ? {} : [lindex [streetOf $n] 4]} }
-proc levelTheme {n} { expr {$n < 5 ? 0 : [lindex [streetOf $n] 5]} }
+proc count {} { expr {[handCount] + [llength $::streets]} }
+proc streetOf {n} { lindex $::streets [expr {$n - [handCount]}] }
+proc levelName {n} { expr {$n < [handCount] ? [lindex $::levels $n 0] : [lindex [streetOf $n] 0]} }
+proc levelMods {n} { expr {$n < [handCount] ? {} : [lindex [streetOf $n] 4]} }
+proc levelTheme {n} { expr {$n < [handCount] ? 0 : [lindex [streetOf $n] 5]} }
 proc levelIdea {n} {
-    if {$n < 5} { return "Made by hand" }
+    if {$n < [handCount]} { return "Made by hand" }
     dict get $::styleName [lindex [streetOf $n] 3]
 }

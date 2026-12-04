@@ -4,7 +4,7 @@
 #
 # Copyright (C) 2026 Jeremy Collins
 # SPDX-License-Identifier: AGPL-3.0-or-later
-source [file join [file dirname [info script]] .. core load.tcl]
+source [file join [file dirname [info script]] .. levels load.tcl]
 
 # The pieces of the first 40 of a run of a seed, as text.
 proc piecesOf {seed} {
@@ -82,7 +82,7 @@ test gen-2.3 {a run with no tap ends in the water or the night} -body {
 
 test gen-3.1 {the bot finishes each street of the list with the night under 80 percent} -body {
     set bad {}
-    for {set n 5} {$n < [count]} {incr n} {
+    for {set n [handCount]} {$n < [count]} {incr n} {
         lassign [botRun $n] state dark
         if {$state ne "streetclear" || $dark > 0.8} { lappend bad [list $n $state $dark] }
     }
@@ -91,12 +91,12 @@ test gen-3.1 {the bot finishes each street of the list with the night under 80 p
 
 test gen-3.2 {each theme of the list passes the rules of contrast} -body {
     set bad {}
-    for {set n 5} {$n < [count]} {incr n} { if {![themeOk [levelTheme $n]]} { lappend bad $n } }
+    for {set n [handCount]} {$n < [count]} {incr n} { if {![themeOk [levelTheme $n]]} { lappend bad $n } }
     set bad
 } -result {}
 
 test gen-3.3 {a finished street gives stars and a best time} -body {
     array unset sbest
-    botRun 5
+    botRun [handCount]
     list $g(state) [info exists sbest(0)] [expr {[lindex $sbest(0) 1] >= 1}]
 } -result {streetclear 1 1}

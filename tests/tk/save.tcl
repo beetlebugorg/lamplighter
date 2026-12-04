@@ -11,7 +11,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 set here [file normalize [file dirname [info script]]]
-source [file join $here .. .. core load.tcl]
+source [file join $here .. .. levels load.tcl]
 foreach f {view input host} { source [file join $here .. .. ui $f.tcl] }
 cd [file tempdir]
 set fails 0
