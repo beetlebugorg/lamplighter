@@ -13,14 +13,22 @@
   #game { position: fixed; display: block; touch-action: none; }
   #status { position: fixed; left: 0; right: 0; top: 40%; text-align: center; }
   #back { position: fixed; left: 8px; bottom: 6px; color: #a89cc4; font-size: 13px; z-index: 2; }
+  #sound { position: fixed; right: 8px; bottom: 4px; z-index: 2; display: flex; gap: 6px; }
+  #sound button { font: 13px system-ui, sans-serif; color: #f6ecd6; background: #2a2450; border: 1px solid #4a3f7a; border-radius: 4px; padding: 2px 8px; }
+  #sound button[aria-pressed="true"] { background: #4a3f7a; }
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
 <p id="status">Loading the game.</p>
 <a id="back" href="../">Lamplighter docs</a>
+<div id="sound">
+<button type="button" id="fx" aria-pressed="false">Sound off</button>
+<button type="button" id="music" aria-pressed="false">Music off</button>
+</div>
 <script type="module">
 import { mount } from "./ztk.js";
+import { Sound } from "./sound.js";
 const status = document.getElementById("status");
 const touch = matchMedia("(pointer: coarse)").matches ? 1 : 0;
 // The game has a fixed logical size. The canvas gets the largest CSS
@@ -53,8 +61,47 @@ try {
   });
   window.lamplighter = app;
   status.remove();
+  sounds(app);
 } catch (e) {
   status.textContent = "The game did not start: " + e;
+}
+
+// The game names its sounds in app(sfx) and its song in app(music); the
+// page plays them with Web Audio (sound.js). A browser starts audio only
+// after a gesture, so the sound and the music start off, and a press of
+// a button turns each one on. The choice stays in localStorage.
+function sounds(app) {
+  const sound = new Sound();
+  const store = { get: (k) => { try { return localStorage.getItem("lamplighter:" + k); } catch { return null; } },
+                  set: (k, v) => { try { localStorage.setItem("lamplighter:" + k, v); } catch {} } };
+  const pref = { fx: store.get("fx") === "1", music: store.get("music") === "1" };
+  const buttons = { fx: document.getElementById("fx"), music: document.getElementById("music") };
+  const paint = () => {
+    buttons.fx.setAttribute("aria-pressed", pref.fx); buttons.fx.textContent = pref.fx ? "Sound on" : "Sound off";
+    buttons.music.setAttribute("aria-pressed", pref.music); buttons.music.textContent = pref.music ? "Music on" : "Music off";
+  };
+  const apply = () => { sound.setFx(pref.fx); sound.setMusic(pref.music); };
+  for (const k of ["fx", "music"]) buttons[k].addEventListener("click", () => {
+    pref[k] = !pref[k]; store.set(k, pref[k] ? "1" : "0"); apply(); paint(); canvas.focus();
+  });
+  // A saved choice starts at the first gesture on the page.
+  const first = () => { removeEventListener("pointerdown", first, true); removeEventListener("keydown", first, true); if (pref.fx || pref.music) apply(); };
+  addEventListener("pointerdown", first, true);
+  addEventListener("keydown", first, true);
+  document.addEventListener("visibilitychange", () => sound.suspend(document.hidden));
+  paint();
+  const step = () => {
+    let r = null;
+    try { r = app.eval(`set r "[join $::app(sfx) { }]|$::app(music)"; set ::app(sfx) {}; set r`); } catch {}
+    if (r?.ok) {
+      const [fx, music] = String(r.result).split("|");
+      for (const s of fx.split(/\s+/).filter(Boolean)) sound.play(s);
+      const song = music ? `lamplighter-${music}` : "";
+      if (song !== sound.song) sound.setSong(song);
+    }
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 </script>
 </body>

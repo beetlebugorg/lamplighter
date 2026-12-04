@@ -149,3 +149,4 @@ foreach {md title} $pages {
 file copy -force [file join $root docs site style.css] [file join $out style.css]
 file mkdir [file join $out play]
 file copy -force [file join $root docs site play index.html] [file join $out play index.html]
+file copy -force [file join $root docs site play sound.js] [file join $out play sound.js]
