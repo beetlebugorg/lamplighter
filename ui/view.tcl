@@ -326,24 +326,33 @@ proc miniStars {c x y n} {
     }
 }
 
-# The entries of the title.
-proc picks {} { list continue levels run }
+# A move of the selection of the title.
 proc pickAt {d} {
     global g
-    set p [picks]
-    set i [expr {[lsearch -exact $p $g(pick)] + $d}]
-    if {$i < 0 || $i >= [llength $p]} return
-    set g(pick) [lindex $p $i]; sfx move; title
+    set n [menuMove [titleEntries] $g(pick) $d]
+    if {$n eq $g(pick)} return
+    set g(pick) $n; sfx move; title
+}
+# Starts the entry of the title.
+proc pickGo {entry} {
+    sfx start
+    switch $entry {
+        run { runStart }
+        levels { picker [continueAt] }
+        quit { exit }
+        default { playLevel [continueAt] }
+    }
 }
 
 # The title screen: the first street of the first level, the name, and
-# three entries: Continue, all levels and streets, and the endless run.
+# a menu: Continue, all levels and streets, the endless run, and Quit on
+# a desktop. A line under the menu gives the facts of the selection.
 proc title {} {
     global g levels app ink best run
     set g(state) title
     set app(music) title
     foreach t [.nb tabs] { .nb forget $t }
-    if {$g(pick) ni [picks]} { set g(pick) continue }
+    if {$g(pick) ni [titleEntries]} { set g(pick) continue }
     set g(level) 0; set g(scene) 0; set g(dark) 0.15; set g(cam) 0
     useTheme 0
     unpause
@@ -354,19 +363,26 @@ proc title {} {
     $c itemconfigure hero -state normal
     $c itemconfigure hud -text ""
     $c itemconfigure hudbar -state hidden; $c itemconfigure hudfill -state hidden; $c itemconfigure pausemark -state hidden
-    $c create text 236 64 -text "LAMPLIGHTER" -fill $ink(gold) -font {TkFixedFont 30 bold} -tags title
-    switch $g(pick) {
-        continue {
-            set n [continueAt]
-            set name "Continue: [expr {$n + 1}]. [levelName $n]"
-            set b "[doneCount] of [count] streets lit"
+    $c create text 236 44 -text "LAMPLIGHTER" -fill $ink(gold) -font {TkFixedFont 30 bold} -tags title
+    set i 0
+    foreach e [titleEntries] {
+        switch $e {
+            continue { set n [continueAt]; set name "Continue: [expr {$n + 1}]. [levelName $n]"; set b "[doneCount] of [count] streets lit" }
+            levels { set name "All streets"; set b "[openCount] of [count] open" }
+            run { set name "Endless street"; set b [expr {$run(best) ? "best $run(best)" : "no run yet"}] }
+            quit { set name "Quit"; set b "" }
         }
-        levels { set name "All streets"; set b "[openCount] of [count] open" }
-        run { set name "Endless street"; set b [expr {$run(best) ? "best $run(best)" : "no run yet"}] }
+        set on [expr {$e eq $g(pick)}]
+        set y [menuY title $i]
+        set text [expr {$on ? "▶  $name  ◀" : $name}]
+        # A dark copy under the text keeps it readable on the sky.
+        $c create text 237 [expr {$y + 1}] -text $text -fill #15122a -font {TkFixedFont 11 bold} -tags title
+        $c create text 236 $y -text $text -fill [expr {$on ? $ink(text) : "#d8cff0"}] -font {TkFixedFont 11 bold} -tags "title menu"
+        if {$on} { set facts $b }
+        incr i
     }
-    $c create text 236 100 -text "◀  $name  ▶" -fill $ink(text) -font {TkFixedFont 12 bold} -tags title
-    $c create text 236 122 -text $b -fill $ink(dim) -font {TkFixedFont 10} -tags title
-    set help [expr {$app(touch) ? "Tap here: start      Tap a side: more" : "A or Enter: start      Left and Right: more"}]
+    $c create text 236 207 -text $facts -fill $ink(dim) -font {TkFixedFont 9} -tags title
+    set help [expr {$app(touch) ? "Tap an entry to start" : "Up and Down: choose      A or Enter: start"}]
     $c create text 236 222 -text $help -fill $ink(dim) -font {TkFixedFont 9 bold} -tags "title blink"
     array set ::h {x 60 y 189 vx 0.8 vy 0 face 1 sx 1 sy 1 ground 1}
     # The lamp of the title is lit.
@@ -456,19 +472,52 @@ proc pickPlay {n} {
     sfx start; playLevel $n
 }
 
+# The pause: a menu over the street with Resume, Restart, and Title.
 proc pause {} {
-    global g W
+    global g
+    if {$g(paused) || $g(state) ni {play run}} return
     set g(paused) 1
+    set g(pausePick) resume
+    array set ::hold {left 0 right 0 jump 0}
+    drawPause
+}
+proc drawPause {} {
+    global g W
     set c .nb.s$g(scene)
+    $c delete pausebox
     $c create rectangle 0 0 $W $::H -width 0 -fill #0c0b1a -tags pausebox
-    $c create text [expr {$W / 2}] 100 -text "Paused" -fill $::ink(text) -font {TkFixedFont 20 bold} -tags pausebox
-    $c create text [expr {$W / 2}] 132 -text "Tap: play on      Tap the left side: title" -fill $::ink(dim) -font {TkFixedFont 10 bold} -tags pausebox
+    $c create text [expr {$W / 2}] 64 -text "Paused" -fill $::ink(text) -font {TkFixedFont 20 bold} -tags pausebox
+    set i 0
+    foreach e [pauseEntries] {
+        set name [dict get {resume "Resume" restart "Restart" title "Title"} $e]
+        set on [expr {$e eq $g(pausePick)}]
+        $c create text [expr {$W / 2}] [menuY pause $i] -text [expr {$on ? "▶  $name  ◀" : $name}] -fill [expr {$on ? $::ink(text) : $::ink(dim)}] -font {TkFixedFont 12 bold} -tags pausebox
+        incr i
+    }
+    set help [expr {$::app(touch) ? "Tap an entry" : "Up and Down: choose      A: select      Escape: resume"}]
+    $c create text [expr {$W / 2}] 200 -text $help -fill $::ink(dim) -font {TkFixedFont 9 bold} -tags pausebox
 }
 proc unpause {} {
     global g
     set g(paused) 0
     foreach i {0 1 2} { .nb.s$i delete pausebox }
 }
+# Runs an entry of the pause.
+proc pauseGo {entry} {
+    global g run
+    switch $entry {
+        resume { unpause }
+        restart {
+            sfx start
+            unpause
+            if {$g(state) eq "play"} { start $g(level) } elseif {$run(limit)} { playLevel $g(level) } else { runStart }
+        }
+        title { title }
+    }
+}
+# A window that goes to the background pauses a level or a run.
+bind . <Unmap> {if {"%W" eq "."} pause}
+catch { bind . <Deactivate> {if {"%W" eq "."} pause} }
 
 # The canvas items of a piece of the run, tagged w (they move with the
 # camera) and pc$n (they go with the piece). o is the camera at the time

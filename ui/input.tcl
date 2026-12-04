@@ -2,17 +2,19 @@
 # canvas, and the keys.
 #
 # The game reads its buttons only through `input NAME STATE`: NAME is
-# left, right, up, down, a, b, or start, and STATE is press or release.
-# The keys: the arrows or W, A, S, and D move, Space or Z is A, X is B,
-# and Enter is Start.
+# left, right, up, down, a, b, start, or pause, and STATE is press or
+# release. The keys: the arrows or W, A, S, and D move, Space or Z is A,
+# X is B, Enter is Start, and Escape is Pause. Start and Pause pause a
+# level or a run. In the pause, Up and Down choose, A or Start selects,
+# and Pause or B resumes.
 #
 # Touch. When app(touch) is 1, a level starts in the auto mode: the hero
 # walks by itself, turns back at the closed gate and at the left edge,
 # and waits at a wall. A tap anywhere on the street jumps, always the
-# full height. A tap on the left third of a title, a pause, or an end
-# screen goes left or back to the title, a tap on the right third goes
-# right, and a tap in the middle is A. The mark "II" at the top right
-# pauses a level on a touch screen.
+# full height. A tap on an entry of the title or of the pause starts it.
+# A tap on the left third of an end screen goes back to the title, and a
+# tap on its middle or right is A. The mark "II" at the top right pauses
+# a level on a touch screen.
 #
 # Copyright (C) 2026 Jeremy Collins
 # SPDX-License-Identifier: AGPL-3.0-or-later
@@ -20,19 +22,29 @@
 proc input {key state} {
     global g run
     set on [expr {$state eq "press"}]
-    if {$g(paused)} { if {$on} { unpause }; return }
+    if {$g(paused)} {
+        if {!$on} return
+        switch $key {
+            up - left { set g(pausePick) [menuMove [pauseEntries] $g(pausePick) -1]; sfx move; drawPause }
+            down - right { set g(pausePick) [menuMove [pauseEntries] $g(pausePick) 1]; sfx move; drawPause }
+            a - start { pauseGo $g(pausePick) }
+            pause - b { unpause }
+        }
+        return
+    }
+    if {$on && $key eq "pause"} { pause; return }
     switch $g(state) {
         title {
             if {!$on} return
             switch $key {
-                left { pickAt -1 }
-                right { pickAt 1 }
-                a - start - up { sfx start; switch $g(pick) { run { runStart } levels { picker [continueAt] } default { playLevel [continueAt] } } }
+                left - up { pickAt -1 }
+                right - down { pickAt 1 }
+                a - start { pickGo $g(pick) }
             }
         }
-        play { playInput $key $on }
+        play { if {$on && $key eq "start"} { pause } else { playInput $key $on } }
         run {
-            if {$on && $key in {a up b}} { set run(press) 1 }
+            if {$on && $key eq "start"} { pause } elseif {$on && $key in {a up b}} { set run(press) 1 }
         }
         pick {
             if {!$on} return
@@ -75,12 +87,17 @@ proc pickTap {x y} {
 proc tap {x y} {
     global g W run
     set third [expr {$x < $W / 3.0 ? "left" : $x > $W * 2 / 3.0 ? "right" : "middle"}]
-    if {$g(paused)} { if {$third eq "left"} { title } else { unpause }; return }
+    if {$g(paused)} {
+        set e [menuAt pause [pauseEntries] $y]
+        if {$e eq ""} { unpause } else { pauseGo $e }
+        return
+    }
     if {$g(state) in {play run} && $x > $W - 60 && $y < 40 && ($::app(touch) || $g(state) eq "run")} { pause; return }
     switch $g(state) {
         title {
             set g(picked) 1
-            switch $third { left { pickAt -1 } right { pickAt 1 } middle { input a press } }
+            set e [menuAt title [titleEntries] $y]
+            if {$e ne ""} { set g(pick) $e; pickGo $e } else { switch $third { left { pickAt -1 } right { pickAt 1 } middle { pickGo $g(pick) } } }
         }
         pick { pickTap $x $y }
         streetclear { input [expr {$third eq "left" ? "b" : "a"}] press }
@@ -106,7 +123,7 @@ namespace eval keys {
     variable map {
         Left left Right right Up up Down down
         a left d right w up s down A left D right W up S down
-        space a z a Z a x b X b Return start KP_Enter start
+        space a z a Z a x b X b Return start KP_Enter start Escape pause
     }
     variable down
     array set down {}

@@ -49,7 +49,7 @@ try {
     wasm: "lamplighter.wasm",
     size: [GW, GH],
     theme: "dark",
-    script: `set ::app(touch) ${touch}`,
+    script: `set ::app(touch) ${touch}; set ::app(quit) 0`,
   });
   window.lamplighter = app;
   status.remove();

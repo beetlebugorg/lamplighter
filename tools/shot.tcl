@@ -2,7 +2,7 @@
 #
 #     ztk --headless --exit-after-frames 3 --screenshot out.png tools/shot.tcl NAME
 #
-# NAME is title, lamp, tabs, night, run, street, or picker. The script
+# NAME is title, lamp, tabs, night, run, street, picker, phone, or pause. The script
 # plays the frames of the scene at once, with no timer, and writes no
 # save. tools/shots.sh makes each capture of the docs.
 #
@@ -41,6 +41,7 @@ proc route {n m} {
 }
 
 set name [expr {[llength $argv] ? [lindex $argv 0] : "title"}]
+set app(quit) 1
 title
 switch $name {
     title { frames 40 }
@@ -51,4 +52,5 @@ switch $name {
     street { playLevel 18; frames 260 }
     picker { restore {unlocked 5 best {0 21.4 1 30.2 2 44.9}}; picker 5 }
     phone { set app(touch) 1; playLevel 7; frames 200 }
+    pause { start 1; route 1 22; pause }
 }

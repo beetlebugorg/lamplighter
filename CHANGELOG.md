@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0 (unreleased)
+
+- **Title and pause (#2):** the title is a menu of Continue, All streets, Endless street, and Quit on a desktop. Escape, Enter, or the mark "II" pauses a level or a run, and the pause has Resume, Restart, and Title. A window that goes to the background pauses the game.
+
 ## 0.1.0 (unreleased)
 
 - **The move from ztk:** the game of `docs/toys/lamplighter.tcl` of ztk, split into the core (`core/`), the view (`ui/`), and `main.tcl`, with the same play. The core has no Tk and gives the view its changes as events.

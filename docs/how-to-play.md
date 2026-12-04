@@ -10,7 +10,8 @@ Light all the lamps of a level before the night comes. The bar at the top right 
 | Up and Down, or W and S | Jump (Up) | Move a row in the picker |
 | Space or Z | Jump | Start |
 | X | Jump | Back to the title (picker) |
-| Enter | | Start |
+| Enter | Pause | Start |
+| Escape | Pause | |
 
 Hold the jump key for a high jump. Let it go early for a low jump. A press of the jump key just before a landing still jumps, and so does a press just after the edge of a block.
 
@@ -18,7 +19,11 @@ Hold the jump key for a high jump. Let it go early for a low jump. A press of th
 
 On a touch screen, the hero walks by itself. A tap anywhere on the street jumps, always to the full height. The hero turns back at a closed gate and at the left edge, so it can walk back to a lamp that it missed. The mark at the top right pauses the game.
 
-On the title, a tap on the left or the right third changes the entry, and a tap in the middle starts it. On an end screen, a tap on the left third goes back to the title.
+On the title and in the pause, a tap on an entry starts it. On an end screen, a tap on the left third goes back to the title.
+
+## The pause
+
+Escape, Enter, or the mark at the top right pauses a level or a run. The pause has Resume, Restart, and Title. A window that goes to the background pauses the game too.
 
 ## The rules
 

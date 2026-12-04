@@ -4,7 +4,7 @@
 # Copyright (C) 2026 Jeremy Collins
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-foreach f {levels color progress play run route} {
+foreach f {levels color progress play run route menu} {
     source [file join [file dirname [info script]] $f.tcl]
 }
 unset f
