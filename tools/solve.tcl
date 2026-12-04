@@ -13,7 +13,7 @@
 # Copyright (C) 2026 Jeremy Collins
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-source [file join [file dirname [info script]] .. core load.tcl]
+source [file join [file dirname [info script]] .. levels load.tcl]
 
 proc snap {} { list [array get ::g] [array get ::h] [array get ::hold] [array get ::lit] [array get ::crumb] }
 proc unsnap {s} {
@@ -74,7 +74,7 @@ proc solve {n {width 300} {layers 1200}} {
     return [list -1 {}]
 }
 
-set which [expr {[info exists argv] && [llength $argv] ? $argv : {0 1 2 3 4}}]
+set which [expr {[info exists argv] && [llength $argv] ? $argv : [lsearch -all [lrepeat [handCount] x] x]}]
 foreach n $which {
     lassign [solve $n] frames route
     puts [list $n $frames $route]

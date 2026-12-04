@@ -7,7 +7,7 @@ name     lamplighter
 version  0.1.0
 tcl      9.1
 main     main.tcl
-files    {core ui}
+files    {core ui levels}
 allow    {file channels}
 tests    tests
 requires {}

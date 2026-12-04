@@ -2,7 +2,8 @@
 #
 #     ztk --headless --exit-after-frames 3 --screenshot out.png tools/shot.tcl NAME
 #
-# NAME is title, lamp, tabs, night, run, street, picker, phone, or pause. The script
+# NAME is title, lamp, tabs, night, run, street, picker, phone, or pause,
+# or `level N MOVES`: hand level N after MOVES moves of its route. The script
 # plays the frames of the scene at once, with no timer, and writes no
 # save. tools/shots.sh makes each capture of the docs.
 #
@@ -10,7 +11,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 set here [file dirname [info script]]
-source [file join $here .. core load.tcl]
+source [file join $here .. levels load.tcl]
 foreach f {view input} { source [file join $here .. ui $f.tcl] }
 wm title . Lamplighter
 
@@ -49,8 +50,9 @@ switch $name {
     tabs { start 2; route 2 70 }
     night { start 3; route 3 30; set g(dark) 0.8; paint $g(scene); frames 2 }
     run { set app(seed) 7; runStart; frames 420 }
-    street { playLevel 18; frames 260 }
+    street { playLevel 23; frames 260 }
     picker { restore {unlocked 5 best {0 21.4 1 30.2 2 44.9}}; picker 5 }
-    phone { set app(touch) 1; playLevel 7; frames 200 }
+    phone { set app(touch) 1; playLevel 12; frames 200 }
     pause { start 1; route 1 22; pause }
+    level { start [lindex $argv 1]; route [lindex $argv 1] [lindex $argv 2] }
 }

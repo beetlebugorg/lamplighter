@@ -11,7 +11,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 set root [file normalize [file join [file dirname [info script]] ..]]
-source [file join $root core load.tcl]
+source [file join $root levels load.tcl]
 set out [file normalize [lindex $argv 0]]
 file mkdir $out
 
@@ -51,7 +51,7 @@ proc span {s} {
 # The table of the streets, from the data of the game.
 proc streetsTable {} {
     set r "<table><thead><tr><th>#</th><th>Street</th><th>Kind</th><th>Pieces</th><th>Modifiers</th><th>Theme</th></tr></thead><tbody>\n"
-    for {set n 5} {$n < [count]} {incr n} {
+    for {set n [handCount]} {$n < [count]} {incr n} {
         lassign [streetOf $n] name seed len style mods theme
         set m [join [lmap x $mods { dict get $::modName $x }] ", "]
         append r "<tr><td>[expr {$n + 1}]</td><td>[esc $name]</td><td>[esc [levelIdea $n]]</td><td>$len</td><td>[esc $m]</td><td>[esc [themeName $theme]]</td></tr>\n"

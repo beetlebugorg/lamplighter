@@ -5,7 +5,7 @@ The rules and the data of the game. The core has no Tk, reads no clock, opens no
 | File | What it has |
 |---|---|
 | `load.tcl` | Sources the other files in order. |
-| `levels.tcl` | The hand levels, the streets of the generator, and the facts of each entry. |
+| `levels.tcl` | The check of a level file (`parseLevel`), the streets of the generator, and the facts of each entry. |
 | `color.tcl` | The palette, the color math, and the themes with their rules of contrast. |
 | `progress.tcl` | The best times, the stars, the open entries, and the save format. |
 | `play.tcl` | The state, one frame of a hand level (`step`), the collisions, the lamps, and the events. |

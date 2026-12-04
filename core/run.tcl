@@ -384,7 +384,7 @@ proc streetDone {} {
     set g(state) streetclear; set app(music) ""; sfx win
     set secs [format %.1f [expr {$g(frames) / 60.0}]]
     set s [expr {1 + ($run(lit) >= 0.7 * $run(lampsAll)) + ($run(lit) == $run(lampsAll))}]
-    set i [expr {$g(level) - 5}]
+    set i [expr {$g(level) - [handCount]}]
     set new [expr {![info exists sbest($i)] || $s > [lindex $sbest($i) 1] || ($s == [lindex $sbest($i) 1] && $secs < [lindex $sbest($i) 0])}]
     if {$new} { set sbest($i) [list $secs $s] }
     save

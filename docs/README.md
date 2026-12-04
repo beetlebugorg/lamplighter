@@ -8,7 +8,7 @@ Lamplighter is a platform game for one player. Night falls on a hill town, and y
 
 ## The game
 
-- 5 levels made by hand. Each level is a walk through 2 or 3 streets, and each street is a tab.
+- 10 levels made by hand. Each level is a walk through 2 or 3 streets, and each street is a tab.
 - 38 streets from a generator, from easy to hard, each with a gate at its end and up to 3 stars.
 - An endless street with a new seed for each run.
 

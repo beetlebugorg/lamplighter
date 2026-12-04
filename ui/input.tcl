@@ -60,7 +60,7 @@ proc input {key state} {
             if {$on && $key in {a start up}} {
                 if {$g(state) eq "night"} { sfx start; start $g(level) } \
                 elseif {$g(state) eq "done"} { set g(state) title; title } \
-                elseif {$g(level) < 4} { sfx start; start [expr {$g(level) + 1}] } \
+                elseif {$g(level) < [handCount] - 1} { sfx start; start [expr {$g(level) + 1}] } \
                 else { set g(state) done; ending }
             }
         }

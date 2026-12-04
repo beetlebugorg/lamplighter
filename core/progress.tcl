@@ -35,7 +35,7 @@ proc restore {data} {
     if {[dict exists $data version] && [dict get $data version] ni {1 2}} { return 0 }
     if {[catch {dict get $data unlocked} u]} { return 0 }
     if {![string is integer -strict $u]} { return 0 }
-    set g(unlocked) [expr {max(1, min(5, $u))}]
+    set g(unlocked) [expr {max(1, min([handCount], $u))}]
     if {![catch {dict get $data best} b]} { catch { array set best $b } }
     if {![catch {dict get $data run} r] && [string is integer -strict $r]} { set ::run(best) $r }
     if {![catch {dict get $data seed} r] && [string is integer -strict $r]} { set ::run(next) $r }
@@ -44,10 +44,11 @@ proc restore {data} {
     return 1
 }
 
-proc done {n} { expr {$n < 5 ? [info exists ::best($n)] : [info exists ::sbest([expr {$n - 5}])]} }
+proc done {n} { expr {$n < [handCount] ? [info exists ::best($n)] : [info exists ::sbest([expr {$n - [handCount]}])]} }
 proc stars {n} {
-    if {$n < 5} { return [expr {[info exists ::best($n)] ? 3 : 0}] }
-    expr {[info exists ::sbest([expr {$n - 5}])] ? [lindex $::sbest([expr {$n - 5}]) 1] : 0}
+    if {$n < [handCount]} { return [expr {[info exists ::best($n)] ? 3 : 0}] }
+    set i [expr {$n - [handCount]}]
+    expr {[info exists ::sbest($i)] ? [lindex $::sbest($i) 1] : 0}
 }
 proc doneCount {} { set k 0; for {set n 0} {$n < [count]} {incr n} { if {[done $n]} { incr k } }; return $k }
 # A level opens when one of the three before it is done.

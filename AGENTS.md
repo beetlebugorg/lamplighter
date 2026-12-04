@@ -1,6 +1,6 @@
 # Rules of the work
 
-Lamplighter is a platform game in Tcl and Tk. It runs on ztk on Linux, macOS, Windows, Android, iOS, and the web. The rules of the game are in `core/` and have tests with no window. The view is in `ui/`.
+Lamplighter is a platform game in Tcl and Tk. It runs on ztk on Linux, macOS, Windows, Android, iOS, and the web. The rules of the game are in `core/` and have tests with no window. The view is in `ui/`, and the hand levels are in `levels/`.
 
 Read [WRITING.md](WRITING.md) before you write comments, commits, or PRs. Read [PROCESS.md](PROCESS.md) for the work model.
 
@@ -23,7 +23,7 @@ Use ztcl and ztk 1.0.0-beta.8 or later. `tools/get-tools.sh` downloads them and 
 1. Run `ztcl test` and the headless view test before each commit. The tests must pass.
 2. `core/` calls no Tk command, reads no clock, opens no file, and uses no random but the seeded `rnd`. `tests/rules.test` checks it. A change that the view must show goes into `::events`.
 3. The same seed and the same inputs give the same frames. A test runs a function that must be stable twice.
-4. Each hand level has a route in `tests/data/routes.txt` that finishes it. A new or changed level gets a new route from `tools/solve.tcl`.
+4. Each hand level is a file of `levels/` in the list of `levels/load.tcl`. Each hand level has a route in `tests/data/routes.txt` that finishes it. A new or changed level gets a new route from `tools/solve.tcl`.
 5. Each source file starts with a comment that explains what it does, the copyright line `Copyright (C) 2026 Jeremy Collins`, and `SPDX-License-Identifier: AGPL-3.0-or-later`.
 6. No binary file and no generated file goes into git. The captures, the web build, and the bundles come from a build.
 7. Add no dependency. ztcl and ztk are the only tools.
