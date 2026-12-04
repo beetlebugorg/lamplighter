@@ -1,0 +1,14 @@
+# Build output, captures, and the files of a run.
+_site/
+build/
+.tools/
+*.log
+*.save
+*.png
+*.jpg
+*.wasm
+*.apk
+*.app
+*.exe
+*.zip
+*.tar.gz
