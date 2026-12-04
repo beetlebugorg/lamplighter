@@ -9,7 +9,7 @@ test menu-1.1 {the title has Quit only when the host can quit} -body {
     set app(quit) 1; set b [titleEntries]
     set app(quit) 0
     list $a $b
-} -result {{continue levels run} {continue levels run quit}}
+} -result {{continue levels times run} {continue levels times run quit}}
 
 test menu-1.2 {the pause has resume, restart, and title} -body {
     pauseEntries

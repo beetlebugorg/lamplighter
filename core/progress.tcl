@@ -81,3 +81,35 @@ proc continueAt {} {
     for {set n 0} {$n < [count]} {incr n} { if {[isOpen $n] && ![done $n]} { return $n } }
     return 0
 }
+
+# A time of frames (60 a second) as M:SS.T, with the tenths cut, not
+# rounded, so the time on the screen never runs ahead.
+proc timeText {frames} {
+    set tenths [expr {int($frames) / 6}]
+    format %d:%02d.%d [expr {$tenths / 600}] [expr {($tenths / 10) % 60}] [expr {$tenths % 10}]
+}
+# A time of seconds as M:SS.T.
+proc secsText {secs} { timeText [expr {round($secs * 60)}] }
+
+# The best times: {ENTRY NAME SECONDS STARS} for each entry that is done,
+# in the order of the picker.
+proc bestRows {} {
+    set out {}
+    for {set n 0} {$n < [count]} {incr n} {
+        if {![done $n]} continue
+        if {$n < [handCount]} { set secs $::best($n) } else { set secs [lindex $::sbest([expr {$n - [handCount]}]) 0] }
+        lappend out [list $n [levelName $n] $secs [stars $n]]
+    }
+    return $out
+}
+
+# The sum of the best times of the hand levels, or "" while one of them
+# is not done.
+proc handTotal {} {
+    set sum 0.0
+    for {set n 0} {$n < [handCount]} {incr n} {
+        if {![info exists ::best($n)]} { return "" }
+        set sum [expr {$sum + $::best($n)}]
+    }
+    format %.1f $sum
+}

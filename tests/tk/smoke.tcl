@@ -53,6 +53,13 @@ tap 236 120
 check mouse-tap-play $g(state) play
 set app(touch) 1
 title
+set best(0) 5.7; set best(1) 12.3
+tap 236 [menuY title 2]
+check times-state [list $g(state) [.nb tab 0 -text]] {times {Best times}}
+check times-rows [llength [.nb.s0 find all]] 14
+input pause press
+check times-back $g(state) title
+title
 tap 236 [menuY title 1]
 check tap-entry-picker $g(state) pick
 tap 150 40
