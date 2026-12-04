@@ -15,9 +15,9 @@ test levels-1.1 {there are 10 hand levels of 2 or 3 streets} -body {
     lmap l $levels { llength [lindex $l 1] }
 } -result {2 3 3 3 3 3 3 3 3 3}
 
-test levels-1.2 {each street has a name and 7 lists of parts} -body {
+test levels-1.2 {each street has a name and 11 lists of parts} -body {
     set bad {}
-    foreach l $levels { foreach s [lindex $l 1] { if {[llength $s] != 8} { lappend bad [lindex $s 0] } } }
+    foreach l $levels { foreach s [lindex $l 1] { if {[llength $s] != 12} { lappend bad [lindex $s 0] } } }
     set bad
 } -result {}
 
@@ -70,7 +70,7 @@ test levels-4.2 {each hand level has a name that no other level has} -body {
 
 test levels-5.1 {a level file reads into the street lists of the core} -body {
     parseLevel Test {street One {blocks {{0 196 472}} lamps {{236 166}}}}
-} -result {Test {{One {{0 196 472}} {} {{236 166}} {} {} {} {}}}}
+} -result {Test {{One {{0 196 472}} {} {{236 166}} {} {} {} {} {} {} {} {}}}}
 
 test levels-5.2 {a part outside the street gives an error with the line of its street} -body {
     parseLevel Test "street One {\n blocks {{0 196 472}}\n}\nstreet Two {\n blocks {{0 196 900}}\n}" t.tcl 10

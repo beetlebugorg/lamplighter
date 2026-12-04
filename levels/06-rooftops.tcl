@@ -1,4 +1,5 @@
-# Rooftops: chimneys, gutters over the water, and a weathervane.
+# Rooftops: chimneys, gutters over the water with a falling tile, and a
+# weathervane in the wind.
 #
 # Copyright (C) 2026 Jeremy Collins
 # SPDX-License-Identifier: AGPL-3.0-or-later
@@ -13,10 +14,12 @@ level Rooftops {
         blocks {{0 196 90} {150 180 250} {310 160 472}}
         lamps {{200 150} {430 130}}
         water {{90 150} {250 310}}
+        tiles {{380 0 150}}
     }
     street Weathervane {
         blocks {{0 196 472}}
         ledges {{80 166 150} {170 136 240} {260 106 330}}
         lamps {{295 76} {60 166}}
+        winds {{140 340 -0.9 200}}
     }
 }

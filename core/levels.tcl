@@ -13,12 +13,14 @@ set W 472; set H 232
 # springs boats crumbles water}: blocks {x0 top x1} that go to the
 # floor, ledges {x0 y x1} that you can jump up through, lamps {x y},
 # springs {x y}, boats {x0 y x1 dx frames} that swing, crumbling boards
-# {x0 y x1}, and water {x0 x1}. The gate is at the right of the last
+# {x0 y x1}, water {x0 x1}, and the hazards (core/hazards.tcl): winds
+# {x0 x1 force period}, tiles {x y0 period}, lifts {x0 y0 x1 y1 period},
+# and drawbridges {x0 y x1 period}. The gate is at the right of the last
 # street.
 set levels {}
 
 # The parts of a street and the count of numbers of each part.
-set partSize {blocks 3 ledges 3 lamps 2 springs 2 boats 5 crumbles 3 water 2}
+set partSize {blocks 3 ledges 3 lamps 2 springs 2 boats 5 crumbles 3 water 2 winds 4 tiles 3 lifts 5 bridges 4}
 
 # Reads the text of one level: a list of `street NAME {PART LIST ...}`.
 # file and line give the place of the text for an error. Gives the level
@@ -51,6 +53,10 @@ proc parseLevel {name body {file level} {line 1}} {
                     lamps - springs { lassign $p x y; set ok [expr {$x >= 0 && $x <= $W && $y >= 0 && $y <= $H}] }
                     water { lassign $p x0 x1; set ok [expr {$x0 >= 0 && $x1 <= $W && $x0 < $x1}] }
                     boats { lassign $p x0 y x1; set ok [expr {$x0 < $x1 && $y >= 0 && $y <= $H}] }
+                    winds { lassign $p x0 x1 force per; set ok [expr {$x0 >= 0 && $x1 <= $W && $x0 < $x1 && abs($force) <= 3 && $per >= 2}] }
+                    tiles { lassign $p x y0 per; set ok [expr {$x >= 0 && $x <= $W && $y0 >= 0 && $y0 <= $H && $per >= 60}] }
+                    lifts { lassign $p x0 y0 x1 y1 per; set ok [expr {$x0 >= 0 && $x1 <= $W && $x0 < $x1 && $y0 >= 0 && $y0 <= $H && $y1 >= 0 && $y1 <= $H && $per >= 2 * abs($y1 - $y0)}] }
+                    bridges { lassign $p x0 y x1 per; set ok [expr {$x0 >= 0 && $x1 <= $W && $x0 < $x1 && $y >= 0 && $y <= $H && $per >= 2}] }
                     default { lassign $p x0 y x1; set ok [expr {$x0 >= 0 && $x1 <= $W && $x0 < $x1 && $y >= 0 && $y <= $H}] }
                 }
                 if {!$ok} { apply $fail "a part of $k in $sname is outside the street: $p" $sname }

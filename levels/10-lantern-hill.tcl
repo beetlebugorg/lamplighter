@@ -1,4 +1,5 @@
-# Lantern hill: a path of steps, terraces over the water, and the crown of the hill.
+# Lantern hill: a path of steps, terraces over the water under a
+# falling tile, and the crown of the hill.
 #
 # Copyright (C) 2026 Jeremy Collins
 # SPDX-License-Identifier: AGPL-3.0-or-later
@@ -15,6 +16,7 @@ level {Lantern Hill} {
         boats {{90 186 150 60 100}}
         crumbles {{200 166 260}}
         water {{80 380}}
+        tiles {{320 0 160}}
     }
     street Crown {
         blocks {{0 196 472}}

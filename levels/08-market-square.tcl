@@ -1,4 +1,5 @@
-# Market square: the awnings of the stalls, a fountain with a spring, and the clock.
+# Market square: the awnings of the stalls, a fountain with a spring,
+# and the clock with a lift.
 #
 # Copyright (C) 2026 Jeremy Collins
 # SPDX-License-Identifier: AGPL-3.0-or-later
@@ -18,6 +19,7 @@ level {Market Square} {
     street Clock {
         blocks {{0 196 472}}
         ledges {{100 150 170} {200 110 270} {300 70 370}}
-        lamps {{335 40} {135 120}}
+        lamps {{335 40} {135 120} {405 60}}
+        lifts {{380 190 430 100 240}}
     }
 }

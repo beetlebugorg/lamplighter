@@ -80,7 +80,7 @@ proc street {i} {
     global levels g W H dusk ink
     set c .nb.s$i
     $c delete all
-    lassign [lindex $levels $g(level) 1 $i] name blocks ledges lamps springs boats crumbles water
+    lassign [lindex $levels $g(level) 1 $i] name blocks ledges lamps springs boats crumbles water winds tiles lifts bridges
     backdrop $c $i
     foreach wt $water { lassign $wt x0 x1; $c create rectangle $x0 206 $x1 $H -width 0 -fill $ink(water) -tags water
         for {set x [expr {$x0 + 6}]} {$x < $x1 - 6} {incr x 18} { $c create line $x 210 [expr {$x + 8}] 210 -fill #6a86c8 -width 2 -tags ripple } }
@@ -100,6 +100,7 @@ proc street {i} {
     foreach bt $boats { lassign $bt x0 y x1
         $c create polygon $x0 $y $x1 $y [expr {$x1 - 6}] [expr {$y + 8}] [expr {$x0 + 6}] [expr {$y + 8}] -fill #a0703c -outline #d09a5a -tags "boat bt$n"
         incr n }
+    drawHazards $c $blocks $winds $tiles $lifts $bridges
     foreach s $springs { lassign $s x y
         $c create rectangle [expr {$x - 9}] [expr {$y - 5}] [expr {$x + 9}] $y -width 0 -fill #5fb27a -tags spring
         $c create rectangle [expr {$x - 9}] [expr {$y - 7}] [expr {$x + 9}] [expr {$y - 5}] -width 0 -fill #a6e6b2 -tags spring }
@@ -298,6 +299,7 @@ proc draw {} {
         $c coords bt$n [expr {$x0 + $off}] $y [expr {$x1 + $off}] $y [expr {$x1 + $off - 6}] [expr {$y + 8}] [expr {$x0 + $off + 6}] [expr {$y + 8}]
         incr n
     }
+    if {$g(state) eq "play"} { moveHazards $c }
     if {$g(state) ni {run runover} && [allLit]} { foreach id [$c find withtag bars] { lassign [$c coords $id] a b cc d; if {$b > 60} { $c coords $id $a [expr {$b - 2}] $cc [expr {$d - 2}] } } }
     if {$g(state) in {run runover streetclear}} { weatherTick $c }
     if {$g(state) eq "title"} return
@@ -625,4 +627,97 @@ proc weatherTick {c} {
         incr k
     }
     $c raise wx
+}
+
+# The items of the hazards of a street (core/hazards.tcl): streaks of
+# wind, the shadow and the tile of a falling tile, a lift on its rope,
+# and a drawbridge. `moveHazards` moves them at each frame.
+proc drawHazards {c blocks winds tiles lifts bridges} {
+    global H
+    set n 0
+    foreach w $winds {
+        lassign $w x0 x1 force
+        for {set k 0} {$k < 6} {incr k} {
+            set y [expr {60 + ($k * 37) % 120}]
+            $c create line $x0 $y [expr {$x0 + 18}] $y -fill #c8d4f0 -width 1 -state hidden -tags "wind w$n wk$n.$k"
+        }
+        incr n
+    }
+    set n 0
+    foreach tl $tiles {
+        lassign $tl x
+        set top $H
+        foreach b $blocks { lassign $b bx0 bt bx1; if {$x >= $bx0 && $x <= $bx1} { set top [expr {min($top, $bt)}] } }
+        $c create oval [expr {$x - 8}] [expr {$top - 2}] [expr {$x + 8}] [expr {$top + 2}] -width 0 -fill #0c0b1a -state hidden -tags "tile tsh$n"
+        $c create polygon 0 0 1 1 2 0 -fill #b4553c -outline #6e2e22 -state hidden -tags "tile tl$n"
+        incr n
+    }
+    set n 0
+    foreach lf $lifts {
+        lassign $lf x0 y0 x1
+        set mid [expr {($x0 + $x1) / 2}]
+        $c create line $mid 0 $mid $y0 -fill #8f86b0 -width 1 -tags "lift rope$n"
+        $c create rectangle $x0 $y0 $x1 [expr {$y0 + 6}] -fill #7a5a3a -outline #c09a6a -tags "lift lf$n"
+        incr n
+    }
+    set n 0
+    foreach br $bridges {
+        lassign $br x0 y x1
+        $c create rectangle $x0 $y $x1 [expr {$y + 6}] -fill #8a6a4a -outline #5a4430 -tags "bridge br$n"
+        $c create line $x0 [expr {$y - 40}] $x1 $y -fill #8f86b0 -width 1 -tags "bridge chain$n"
+        incr n
+    }
+}
+proc moveHazards {c} {
+    global g
+    set f $g(frames)
+    set n 0
+    foreach w [data winds] {
+        lassign $w x0 x1 force
+        set on [gustOn $w $f]
+        for {set k 0} {$k < 6} {incr k} {
+            set len [expr {$x1 - $x0 - 18}]
+            set off [expr {fmod(($force < 0 ? -$f : $f) * 3 + $k * 53, max(1, $len))}]
+            if {$off < 0} { set off [expr {$off + $len}] }
+            set x [expr {$x0 + $off}]; set y [expr {60 + ($k * 37) % 120}]
+            $c coords wk$n.$k $x $y [expr {$x + 18}] $y
+            $c itemconfigure wk$n.$k -state [expr {$on && !$::app(calm) ? "normal" : "hidden"}]
+        }
+        incr n
+    }
+    set n 0
+    foreach tl [data tiles] {
+        lassign $tl x
+        set st [tileState $tl $f]
+        $c itemconfigure tsh$n -state [expr {[llength $st] ? "normal" : "hidden"}]
+        if {[lindex $st 0] eq "fall"} {
+            set y [lindex $st 1]
+            $c coords tl$n [expr {$x - 7}] $y [expr {$x + 7}] $y [expr {$x + 5}] [expr {$y + 6}] [expr {$x - 5}] [expr {$y + 6}]
+            $c itemconfigure tl$n -state normal
+        } else {
+            $c itemconfigure tl$n -state hidden
+        }
+        incr n
+    }
+    set n 0
+    foreach lf [data lifts] {
+        lassign $lf x0 y0 x1
+        set y [liftY $lf $f]
+        set mid [expr {($x0 + $x1) / 2}]
+        $c coords lf$n $x0 $y $x1 [expr {$y + 6}]
+        $c coords rope$n $mid 0 $mid $y
+        incr n
+    }
+    set n 0
+    foreach br [data bridges] {
+        lassign $br x0 y x1
+        if {[bridgeDown $br $f]} {
+            $c coords br$n $x0 $y $x1 [expr {$y + 6}]
+            $c coords chain$n $x0 [expr {$y - 40}] $x1 $y
+        } else {
+            $c coords br$n $x0 [expr {$y - ($x1 - $x0)}] [expr {$x0 + 6}] $y
+            $c coords chain$n $x0 [expr {$y - 40}] [expr {$x0 + 6}] [expr {$y - ($x1 - $x0)}]
+        }
+        incr n
+    }
 }

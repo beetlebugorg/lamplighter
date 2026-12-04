@@ -1,4 +1,5 @@
-# The canal: a lock with a boat, a towpath with a spring, and a footbridge of boards.
+# The canal: a lock with a boat, a towpath with a spring, and a
+# footbridge of boards with a drawbridge in the middle.
 #
 # Copyright (C) 2026 Jeremy Collins
 # SPDX-License-Identifier: AGPL-3.0-or-later
@@ -19,7 +20,8 @@ level {The Canal} {
     street Footbridge {
         blocks {{0 196 100} {380 196 472}}
         lamps {{240 146} {430 166}}
-        crumbles {{100 186 180} {200 176 280} {300 186 380}}
+        crumbles {{100 186 180} {300 186 380}}
+        bridges {{200 176 280 180}}
         water {{100 380}}
     }
 }

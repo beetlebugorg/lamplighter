@@ -2,7 +2,7 @@
 # physics (`step`), the collisions with blocks, ledges, boats, boards,
 # and springs, the lamps, the night, and the end of a level.
 #
-# A level is a walk through 2 or 3 streets. Walk off the right edge to
+# A level is a walk through 1 to 3 streets. Walk off the right edge to
 # go to the next street. Touch a lamp to light it: each lamp pushes the
 # night back. Light all the lamps of a level to open its gate.
 #
@@ -20,6 +20,7 @@
 #   crumbshake SCENE N DX    a board shakes
 #   crumbhide SCENE N        a board breaks
 #   crumbshow SCENE N        a board comes back
+#   tilehit SCENE            a falling tile hit the hero
 #
 # app(sfx) gets the name of each sound, and app(music) the name of the
 # music. The core has no random: the same inputs give the same frames.
@@ -37,7 +38,7 @@ if {![info exists app(touch)]} { set app(touch) 0 }
 
 # The state of the game.
 array set g {state title level 0 scene 0 dark 0 frames 0 shake 0 freeze 0 pick 0 clear 0 msgT 0 unlocked 1 auto 0 cam 0 paused 0 picked 0}
-array set h {x 30 y 150 vx 0 vy 0 ground 1 coyote 0 buffer 0 face 1 sx 1 sy 1 step 0 spawnS 0 spawnX 30 spawnY 150 ride -1 crumble -1}
+array set h {x 30 y 150 vx 0 vy 0 ground 1 coyote 0 buffer 0 face 1 sx 1 sy 1 step 0 spawnS 0 spawnX 30 spawnY 150 ride -1 crumble -1 lift -1 liftY 0}
 array set hold {left 0 right 0 jump 0}
 set events {}
 
@@ -53,7 +54,7 @@ proc say {a b} {
 proc lvl {} { lindex $::levels $::g(level) 1 }
 # The parts of the current street, read once when you enter it.
 proc loadStreet {} {
-    foreach what {name blocks ledges lamps springs boats crumbles water} v [lindex [lvl] $::g(scene)] { set ::cur($what) $v }
+    foreach what {name blocks ledges lamps springs boats crumbles water winds tiles lifts bridges} v [lindex [lvl] $::g(scene)] { set ::cur($what) $v }
 }
 proc data {what} { return $::cur($what) }
 
@@ -63,7 +64,7 @@ proc startLevel {n} {
     array set g [list state play level $n scene 0 dark 0 frames 0 shake 0 freeze 0 clear 0 msgT 120 auto $app(touch) cam 0 paused 0]
     array unset lit; array unset crumb
     set app(music) play
-    array set h {x 24 y 150 vx 0 vy 0 ground 0 coyote 0 buffer 0 face 1 sx 1 sy 1 ride -1 crumble -1}
+    array set h {x 24 y 150 vx 0 vy 0 ground 0 coyote 0 buffer 0 face 1 sx 1 sy 1 ride -1 crumble -1 lift -1 liftY 0}
     array set h {spawnS 0 spawnX 24 spawnY 150}
     enter 0 24
 }
@@ -106,6 +107,18 @@ proc floors {} {
         if {![info exists crumb($g(scene),$n)] || [lindex $crumb($g(scene),$n) 0] < 40} { lappend out [concat $cr crumble $n] }
         incr n
     }
+    set n 0
+    foreach lf [data lifts] {
+        lassign $lf x0 y0 x1
+        lappend out [list $x0 [liftY $lf $g(frames)] $x1 lift $n]
+        incr n
+    }
+    set n 0
+    foreach br [data bridges] {
+        lassign $br x0 y x1 per
+        if {[bridgeDown $br $g(frames)]} { lappend out [list $x0 $y $x1 bridge $n] }
+        incr n
+    }
     return $out
 }
 
@@ -138,7 +151,7 @@ proc step {} {
     if {$h(buffer) > 0} { incr h(buffer) -1 }
     if {$h(ground)} { set h(coyote) 6 } elseif {$h(coyote) > 0} { incr h(coyote) -1 }
     if {$h(buffer) > 0 && $h(coyote) > 0} {
-        set h(vy) -6.3; set h(buffer) 0; set h(coyote) 0; set h(ground) 0; set h(ride) -1
+        set h(vy) -6.3; set h(buffer) 0; set h(coyote) 0; set h(ground) 0; set h(ride) -1; set h(lift) -1
         set h(sx) 0.7; set h(sy) 1.35; sfx jump
         burst $h(x) [expr {$h(y) + 7}] 4 #c8b8e0
     }
@@ -147,7 +160,13 @@ proc step {} {
     if {$h(ride) >= 0} {
         foreach f [floors] { lassign $f x0 y x1 kind n; if {$kind eq "boat" && $n == $h(ride)} { set h(x) [expr {$h(x) + ($x0 - $h(rideX))}]; set h(rideX) $x0 } }
     }
-    set h(x) [expr {$h(x) + $h(vx)}]
+    # Ride a lift: move up and down with it.
+    if {$h(lift) >= 0} {
+        set y [liftY [lindex [data lifts] $h(lift)] $g(frames)]
+        set h(y) [expr {$h(y) + ($y - $h(liftY))}]
+        set h(liftY) $y
+    }
+    set h(x) [expr {$h(x) + $h(vx) + [windPush $h(x) $h(y) $g(frames)]}]
     # The sides of the blocks.
     foreach b [data blocks] {
         lassign $b x0 top x1
@@ -172,12 +191,14 @@ proc step {} {
                 set h(vy) 0; set h(ground) 1
                 set h(ride) [expr {$kind eq "boat" ? $n : -1}]
                 if {$kind eq "boat"} { set h(rideX) $x0 }
+                set h(lift) [expr {$kind eq "lift" ? $n : -1}]
+                if {$kind eq "lift"} { set h(liftY) $y }
                 if {$kind eq "crumble" && ![info exists crumb($g(scene),$n)]} { set crumb($g(scene),$n) {0} }
                 break
             }
         }
     }
-    if {!$h(ground)} { set h(ride) -1 }
+    if {!$h(ground)} { set h(ride) -1; set h(lift) -1 }
     # The boards break 40 frames after a step, and come back after 3 s.
     foreach k [array names crumb $g(scene),*] {
         set n [lindex [split $k ,] 1]
@@ -194,6 +215,8 @@ proc step {} {
             set h(vy) -9.6; set h(ground) 0; set h(sx) 0.6; set h(sy) 1.5; sfx pop; burst $sx $sy 6 #a6e6b2 1
         }
     }
+    # A falling tile puts out the flame.
+    if {[tileHit $h(x) $h(y) $g(frames)]} { emit tilehit $g(scene); hurt; return }
     # The lamps.
     set k 0
     foreach l [data lamps] {
