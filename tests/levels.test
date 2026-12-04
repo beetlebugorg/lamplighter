@@ -1,0 +1,65 @@
+# Tests of the hand levels (core/levels.tcl): the shape of the data, and
+# a replay of the route of each level that tools/solve.tcl found
+# (tests/data/routes.txt). Each route must finish its level.
+#
+# Copyright (C) 2026 Jeremy Collins
+# SPDX-License-Identifier: AGPL-3.0-or-later
+source [file join [file dirname [info script]] .. core load.tcl]
+
+set f [open [file join [file dirname [info script]] data routes.txt]]
+set routes {}
+foreach line [split [string trim [read $f]] \n] { dict set routes [lindex $line 0] [lindex $line 2] }
+close $f
+
+test levels-1.1 {there are 5 hand levels of 2 or 3 streets} -body {
+    lmap l $levels { llength [lindex $l 1] }
+} -result {2 3 3 3 3}
+
+test levels-1.2 {each street has a name and 7 lists of parts} -body {
+    set bad {}
+    foreach l $levels { foreach s [lindex $l 1] { if {[llength $s] != 8} { lappend bad [lindex $s 0] } } }
+    set bad
+} -result {}
+
+test levels-1.3 {each level has at least one lamp in each street but one} -body {
+    lmap l $levels { set k 0; foreach s [lindex $l 1] { if {[llength [lindex $s 3]]} { incr k } }; expr {$k >= [llength [lindex $l 1]] - 1} }
+} -result {1 1 1 1 1}
+
+test levels-1.4 {each part lies inside the street} -body {
+    set bad {}
+    foreach l $levels {
+        foreach s [lindex $l 1] {
+            lassign $s name blocks ledges lamps springs boats crumbles water
+            foreach p [concat $blocks $ledges $crumbles] { lassign $p x0 y x1; if {$x0 < 0 || $x1 > $W || $x0 >= $x1 || $y < 0 || $y > $H} { lappend bad $name } }
+            foreach p [concat $lamps $springs] { lassign $p x y; if {$x < 0 || $x > $W || $y < 0 || $y > $H} { lappend bad $name } }
+        }
+    }
+    set bad
+} -result {}
+
+foreach n {0 1 2 3 4} {
+    test levels-2.$n "the route of level [expr {$n + 1}] finishes it with each lamp lit" -body {
+        list [replay $n [dict get $routes $n]] [allLit]
+    } -result {clear 1}
+}
+
+test levels-3.1 {a route with no move leaves the level unfinished} -body {
+    replay 0 {- - - -}
+} -result play
+
+test levels-3.2 {a replay is the same twice} -body {
+    replay 2 [dict get $routes 2]
+    set a $g(frames)
+    replay 2 [dict get $routes 2]
+    expr {$a == $g(frames)}
+} -result 1
+
+test levels-3.3 {the end of a level stores its best time and opens the next} -body {
+    array unset best; set g(unlocked) 1
+    replay 0 [dict get $routes 0]
+    list [info exists best(0)] $g(unlocked) [expr {[string first "Lantern Lane is lit" $app(save)] < 0}]
+} -result {1 2 1}
+
+test levels-4.1 {the picker has the 5 hand levels and 38 streets} -body {
+    list [count] [levelName 0] [levelName 5] [levelIdea 0] [levelIdea 7]
+} -result {43 {Lantern Lane} {Harbor Lanes 1} {Made by hand} Roofs}

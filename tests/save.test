@@ -1,0 +1,62 @@
+# Tests of the save format and the progress (core/progress.tcl).
+#
+# Copyright (C) 2026 Jeremy Collins
+# SPDX-License-Identifier: AGPL-3.0-or-later
+source [file join [file dirname [info script]] .. core load.tcl]
+
+proc fresh {} {
+    array unset ::best; array unset ::sbest
+    set ::g(unlocked) 1; set ::run(best) 0; set ::run(next) 1
+}
+
+test save-1.1 {the save text of a new game} -setup fresh -body {
+    save
+} -result {unlocked 1 best {} run 0 seed 1 streets {}}
+
+test save-1.2 {a save goes back with restore} -setup fresh -body {
+    set best(0) 21.4; set sbest(3) {40.2 2}; set g(unlocked) 3; set run(best) 410; set run(next) 9
+    set text [save]
+    fresh
+    restore $text
+    list $g(unlocked) $best(0) $sbest(3) $run(best) $run(next) [expr {[save] eq $text}]
+} -result {3 21.4 {40.2 2} 410 9 1}
+
+test save-1.3 {a save with no unlocked key changes no state} -setup fresh -body {
+    list [restore {best {0 1.0}}] [array size best]
+} -result {0 0}
+
+test save-1.4 {unlocked stays between 1 and 5} -setup fresh -body {
+    restore {unlocked 99}; set a $g(unlocked)
+    restore {unlocked -4}; list $a $g(unlocked)
+} -result {5 1}
+
+test save-1.5 {a bad value leaves that key as it was} -setup fresh -body {
+    list [restore {unlocked 2 run lots seed {} best {odd}}] $g(unlocked) $run(best) $run(next) [array size best]
+} -result {1 2 0 1 0}
+
+test save-1.6 {a save that is not a dict gives 0} -setup fresh -body {
+    restore "unlocked"
+} -result 0
+
+test save-1.7 {a save text with text outside ASCII in a value is read as data} -setup fresh -body {
+    list [restore {unlocked 2 run "Ö★"}] $run(best)
+} -result {1 0}
+
+test progress-1.1 {the first three entries are open and the fourth is closed} -setup fresh -body {
+    lmap n {0 1 2 3} { isOpen $n }
+} -result {1 1 1 0}
+
+test progress-1.2 {an entry opens when one of the three before it is done} -setup fresh -body {
+    set best(1) 30.0
+    lmap n {3 4 5} { isOpen $n }
+} -result {1 1 0}
+
+test progress-1.3 {continue gives the first open entry that is not done} -setup fresh -body {
+    set best(0) 20.0; set best(1) 30.0
+    list [continueAt] [doneCount] [stars 0] [stars 2]
+} -result {2 2 3 0}
+
+test progress-1.4 {the stars of a street come from its save} -setup fresh -body {
+    set sbest(0) {50.0 2}
+    list [done 5] [stars 5] [stars 6]
+} -result {1 2 0}

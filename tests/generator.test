@@ -1,0 +1,102 @@
+# Tests of the generator of the run (core/run.tcl): a seed gives the same
+# street, the generator proves each piece, and a bot that taps where the
+# generator proved a tap finishes each street of the list `streets`.
+#
+# Copyright (C) 2026 Jeremy Collins
+# SPDX-License-Identifier: AGPL-3.0-or-later
+source [file join [file dirname [info script]] .. core load.tcl]
+
+# The pieces of the first 40 of a run of a seed, as text.
+proc piecesOf {seed} {
+    set ::app(seed) $seed
+    runBegin
+    while {$::run(count) < 40} genPiece
+    set ::events {}
+    unset ::app(seed)
+    list $::run(pieces) $::run(segs) $::run(taps)
+}
+# Plays street n of the picker with the bot. Gives the state, the dark,
+# and the frames.
+proc botRun {n {limit 20000}} {
+    set ::g(level) $n
+    runBegin [streetOf $n]
+    runFill
+    set f 0
+    while {$::g(state) eq "run" && $f < $limit} { botTap; runStep; incr f; set ::events {} }
+    list $::g(state) $::g(dark) $f
+}
+
+test gen-1.1 {a seed gives the same pieces twice} -body {
+    expr {[piecesOf 7] eq [piecesOf 7]}
+} -result 1
+
+test gen-1.2 {two seeds give two streets} -body {
+    expr {[piecesOf 7] ne [piecesOf 8]}
+} -result 1
+
+test gen-1.3 {the first piece of seed 1 has a lamp and 320 pixels} -body {
+    set app(seed) 1
+    runBegin
+    runFill
+    unset app(seed)
+    set events {}
+    lassign [lindex $run(pieces) 0] x0 x1
+    list $x0 $x1 [lindex $run(lamps) 0]
+} -result {0 320 {160 166 0}}
+
+test gen-1.4 {the generator draws from rnd only: one fixed value of the sequence} -body {
+    set run(rs) 1
+    list [rnd] $run(rs)
+} -result {0.5138700781390071 1103527590}
+
+test gen-2.1 {each piece of 200 is passed: walk or a span of 8 tap frames} -body {
+    set app(seed) 3
+    runBegin
+    while {$run(count) < 200} genPiece
+    unset app(seed)
+    set events {}
+    set bad 0
+    foreach p $run(pieces) { lassign $p a b v; if {$v < 1.7 || $v > 2.9} { incr bad } }
+    list $bad [expr {[llength $run(taps)] > 20}]
+} -result {0 1}
+
+test gen-2.2 {the bot finishes the endless run of seeds 1, 2, and 3 only with the night} -body {
+    lmap seed {1 2 3} {
+        set app(seed) $seed
+        runBegin; runFill
+        set f 0
+        while {$g(state) eq "run" && $f < 2000} { botTap; runStep; incr f; set events {} }
+        unset app(seed)
+        list $g(state) [expr {$h(x) > 3000}]
+    }
+} -result {{run 1} {run 1} {run 1}}
+
+test gen-2.3 {a run with no tap ends in the water or the night} -body {
+    set app(seed) 5
+    runBegin; runFill
+    set f 0
+    while {$g(state) eq "run" && $f < 5000} { runStep; incr f; set events {} }
+    unset app(seed)
+    set g(state)
+} -result runover
+
+test gen-3.1 {the bot finishes each street of the list with the night under 80 percent} -body {
+    set bad {}
+    for {set n 5} {$n < [count]} {incr n} {
+        lassign [botRun $n] state dark
+        if {$state ne "streetclear" || $dark > 0.8} { lappend bad [list $n $state $dark] }
+    }
+    set bad
+} -result {}
+
+test gen-3.2 {each theme of the list passes the rules of contrast} -body {
+    set bad {}
+    for {set n 5} {$n < [count]} {incr n} { if {![themeOk [levelTheme $n]]} { lappend bad $n } }
+    set bad
+} -result {}
+
+test gen-3.3 {a finished street gives stars and a best time} -body {
+    array unset sbest
+    botRun 5
+    list $g(state) [info exists sbest(0)] [expr {[lindex $sbest(0) 1] >= 1}]
+} -result {streetclear 1 1}

@@ -1,0 +1,184 @@
+# Tests of core/play.tcl: the step function, a jump, the collisions with
+# blocks, ledges, boards, and springs, the lamps, and the night.
+#
+# Copyright (C) 2026 Jeremy Collins
+# SPDX-License-Identifier: AGPL-3.0-or-later
+source [file join [file dirname [info script]] .. core load.tcl]
+
+# A street of one block for the tests: hand level 0 with its first
+# street replaced, so the level data stays as it is.
+proc testStreet {street} {
+    set ::saved $::levels
+    lset ::levels 0 1 0 $street
+    startLevel 0
+    array set ::hold {left 0 right 0 jump 0}
+    set ::events {}
+}
+proc restoreLevels {} { set ::levels $::saved }
+proc frames {n} { for {set i 0} {$i < $n && $::g(state) eq "play"} {incr i} { step }; set ::events {} }
+proc flat {} { list Test {{0 196 472}} {} {} {} {} {} {} }
+
+test physics-1.1 {the hero falls to the ground and stands on it} -setup { testStreet [flat] } -body {
+    frames 30
+    list $h(y) $h(ground) $h(vy)
+} -cleanup restoreLevels -result {189 1 0}
+
+test physics-1.2 {a press of right gives a top speed of 2.7} -setup { testStreet [flat] } -body {
+    frames 20
+    playInput right 1
+    frames 20
+    list $h(vx) $h(face)
+} -cleanup restoreLevels -result {2.7 1}
+
+test physics-1.3 {a release stops the hero on the ground} -setup { testStreet [flat] } -body {
+    frames 20; playInput right 1; frames 20; playInput right 0; frames 10
+    set h(vx)
+} -cleanup restoreLevels -result 0
+
+test physics-1.4 {each frame adds one frame and a sixth of a thousandth of the night} -setup { testStreet [flat] } -body {
+    frames 600
+    list $g(frames) [format %.3f $g(dark)]
+} -cleanup restoreLevels -result {600 0.100}
+
+test physics-2.1 {a jump starts at -6.3 and goes up 63 pixels with the key held} -setup { testStreet [flat] } -body {
+    frames 30
+    playInput a 1
+    set top $h(y)
+    for {set i 0} {$i < 40} {incr i} { step; set top [expr {min($top, $h(y))}] }
+    playInput a 0
+    expr {int(189 - $top)}
+} -cleanup restoreLevels -result 63
+
+test physics-2.2 {a short press gives a lower jump} -setup { testStreet [flat] } -body {
+    frames 30
+    playInput a 1; step; step; playInput a 0
+    set top $h(y)
+    for {set i 0} {$i < 40} {incr i} { step; set top [expr {min($top, $h(y))}] }
+    expr {189 - $top < 30}
+} -cleanup restoreLevels -result 1
+
+test physics-2.3 {a press 5 frames before the landing jumps at the landing (the buffer)} -setup { testStreet [flat] } -body {
+    set h(y) 160; set h(ground) 0
+    for {set i 0} {$i < 100 && $h(y) < 180} {incr i} { step }
+    playInput a 1
+    set jumped 0
+    for {set i 0} {$i < 10} {incr i} { step; if {$h(vy) < -5} { set jumped 1 } }
+    set jumped
+} -cleanup restoreLevels -result 1
+
+test physics-2.4 {a press 4 frames after the edge still jumps (coyote time)} -setup {
+    testStreet {Test {{0 196 100}} {} {} {} {} {} {}}
+} -body {
+    frames 30
+    set h(x) 96; set h(vx) 0
+    playInput right 1
+    while {$h(ground)} { step }
+    step; step; step
+    playInput a 1; step
+    expr {$h(vy) < -5}
+} -cleanup restoreLevels -result 1
+
+test physics-3.1 {the side of a block stops the hero} -setup {
+    testStreet {Test {{0 196 200} {200 150 472}} {} {} {} {} {} {}}
+} -body {
+    frames 20; playInput right 1; frames 120
+    list [expr {$h(x) <= 195}] $h(vx)
+} -cleanup restoreLevels -result {1 0}
+
+test physics-3.2 {a jump goes up through a ledge and lands on it} -setup {
+    testStreet {Test {{0 196 472}} {{60 160 140}} {} {} {} {} {}}
+} -body {
+    frames 20
+    set h(x) 100
+    playInput a 1; frames 60; playInput a 0
+    list $h(y) $h(ground)
+} -cleanup restoreLevels -result {153 1}
+
+test physics-3.3 {a board breaks 40 frames after a step} -setup {
+    testStreet {Test {} {} {} {} {} {{0 196 472}} {}}
+} -body {
+    while {!$h(ground)} { step }
+    frames 38
+    set before [expr {$h(ground) && $h(y) == 189}]
+    frames 3
+    list $before [llength [lsearch -all -index 3 [floors] crumble]]
+} -cleanup restoreLevels -result {1 0}
+
+test physics-3.4 {a spring sends the hero up at -9.6} -setup {
+    testStreet {Test {{0 196 472}} {} {} {{100 196}} {} {} {}}
+} -body {
+    frames 20
+    set h(x) 100
+    step
+    set h(vy)
+} -cleanup restoreLevels -result -9.6
+
+test physics-3.5 {a boat carries the hero with it} -setup {
+    testStreet {Test {} {} {} {} {{100 190 200 60 120}} {} {}}
+} -body {
+    set h(x) 150; set h(y) 170
+    frames 30
+    set x0 $h(x)
+    frames 20
+    list $h(ground) [expr {$h(x) != $x0}]
+} -cleanup restoreLevels -result {1 1}
+
+test physics-3.6 {a fall into the water brings the hero back to the spawn with more night} -setup {
+    testStreet {Test {{0 196 100}} {} {} {} {} {} {{100 472}}}
+} -body {
+    frames 20
+    playInput right 1
+    for {set i 0} {$i < 200 && $h(x) < 120} {incr i} { step }
+    playInput right 0
+    for {set i 0} {$i < 200 && $h(x) != 24} {incr i} { step }
+    list $h(x) [expr {$g(dark) > 0.05}]
+} -cleanup restoreLevels -result {24 1}
+
+test physics-4.1 {a lamp in reach lights, pushes the night back, and gives events} -setup {
+    testStreet {Test {{0 196 472}} {} {{60 166}} {} {} {} {}}
+} -body {
+    set g(dark) 0.5
+    frames 20
+    playInput right 1
+    set ev {}
+    for {set i 0} {$i < 40 && ![info exists lit(0,0)]} {incr i} { step; set ev $events; set events {} }
+    list [info exists lit(0,0)] [expr {$g(dark) < 0.3}] [expr {[lsearch -index 0 $ev lamp] >= 0}]
+} -cleanup restoreLevels -result {1 1 1}
+
+test physics-4.2 {the night falls after 6,000 frames with no lamp} -setup { testStreet [flat] } -body {
+    frames 7000
+    list $g(state) [expr {$g(frames) >= 6000 && $g(frames) <= 6001}]
+} -cleanup restoreLevels -result {night 1}
+
+test physics-4.3 {the gate stays closed while a lamp is dark} -setup {
+    testStreet {Test {{0 196 472}} {} {{60 100}} {} {} {} {}}
+} -body {
+    lset ::levels 0 1 [list [lindex $::levels 0 1 0]]
+    startLevel 0
+    playInput right 1
+    frames 400
+    list $g(state) [expr {$h(x) <= 436}]
+} -cleanup restoreLevels -result {play 1}
+
+test physics-5.1 {the same inputs give the same frames} -body {
+    set out {}
+    foreach k {1 2} {
+        startLevel 1
+        array set hold {left 0 right 0 jump 0}
+        playInput right 1
+        for {set i 0} {$i < 300} {incr i} { if {$i % 40 == 0} { playInput a 1 } elseif {$i % 40 == 12} { playInput a 0 }; step }
+        lappend out [list $h(x) $h(y) $g(scene) $g(dark)]
+    }
+    expr {[lindex $out 0] eq [lindex $out 1]}
+} -result 1
+
+test physics-5.2 {the auto mode walks to the right and turns at the closed gate} -setup {
+    testStreet {Test {{0 196 472}} {} {{60 100}} {} {} {} {}}
+    lset ::levels 0 1 [list [lindex $::levels 0 1 0]]
+} -body {
+    set app(touch) 1
+    startLevel 0
+    set app(touch) 0
+    for {set i 0} {$i < 2000 && $h(face) > 0} {incr i} { step }
+    list $g(auto) [expr {$h(x) >= 430}] $h(face)
+} -cleanup restoreLevels -result {1 1 -1}

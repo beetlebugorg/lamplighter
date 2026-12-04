@@ -1,0 +1,41 @@
+# Tests of the rules of the core (core/README.md): no Tk, no clock, no
+# file, and no random but the seeded generator.
+#
+# Copyright (C) 2026 Jeremy Collins
+# SPDX-License-Identifier: AGPL-3.0-or-later
+set dir [file join [file dirname [info script]] .. core]
+
+proc hits {pattern} {
+    set out {}
+    foreach f [lsort [glob -directory $::dir *.tcl]] {
+        set fh [open $f]; set n 0
+        foreach line [split [read $fh] \n] {
+            incr n
+            if {[string match "#*" [string trim $line]]} continue
+            if {[regexp $pattern $line]} { lappend out "[file tail $f]:$n" }
+        }
+        close $fh
+    }
+    return $out
+}
+
+test rules-1.1 {the core calls no Tk command} -body {
+    hits {\.nb|\mcanvas\M|\mwinfo\M|\mbind\M|\mttk::|\mztk::|\mwm\M|\mafter\M|\mupdate\M}
+} -result {}
+
+test rules-1.2 {the core reads no clock and uses no rand()} -body {
+    hits {\mclock\M|rand\(|srand\(}
+} -result {}
+
+test rules-1.3 {the core opens no file} -body {
+    hits {\[open |\[glob |\[exec |^\s*(open|glob|exec) }
+} -result {}
+
+test rules-1.4 {each source file has the SPDX line} -body {
+    set bad {}
+    foreach f [concat [glob -directory $dir *.tcl] [glob -directory [file join $dir .. ui] *.tcl] [glob -directory [file join $dir .. tools] *.tcl] [list [file join $dir .. main.tcl]]] {
+        set fh [open $f]; set t [read $fh]; close $fh
+        if {[string first "SPDX-License-Identifier: AGPL-3.0-or-later" $t] < 0} { lappend bad [file tail $f] }
+    }
+    set bad
+} -result {}
