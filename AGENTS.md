@@ -12,6 +12,7 @@ Use ztcl and ztk 1.0.0-beta.8 or later. `tools/get-tools.sh` downloads them and 
 |---|---|
 | `ztcl test` | Runs the tests of `tests/*.test`: the physics, the levels, the generator, the save, the colors, and the rules of the core. |
 | `ztk --headless --exit-after-frames 2 tests/tk/smoke.tcl` | Plays the view and the input with no window. |
+| `ztk --headless --exit-after-frames 2 tests/tk/save.tcl` | Checks the save of the host in a temporary folder. |
 | `ztk main.tcl` | Starts the game. |
 | `ztcl --allow file,channels --tclsh tools/solve.tcl ?LEVEL ...?` | Finds a route for each hand level. Its output goes in `tests/data/routes.txt`. |
 | `tools/shots.sh OUT` | Makes the captures of the docs. |

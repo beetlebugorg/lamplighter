@@ -594,6 +594,7 @@ proc runStart {{street {}}} {
 }
 
 proc playLevel {n} {
+    startedEntry $n
     set ::g(level) $n
     if {$n < 5} { start $n } else { runStart [streetOf $n]; set ::g(level) $n }
 }

@@ -14,7 +14,7 @@ cd lamplighter
 ztk main.tcl
 ```
 
-The game keeps its save in `lamplighter.save` in the data folder of the app.
+The game keeps its save with `ztk::game save`: a file in the data folder of the app, or the local storage of the browser.
 
 ## Run the tests
 
