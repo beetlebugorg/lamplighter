@@ -77,6 +77,10 @@ proc host::start {} {
     trace add variable ::app(save) write host::store
     load
     if {!$::app(touch) && ![catch {tk touchscreen} t] && $t} { set ::app(touch) 1 }
+    # Quit is an entry of the title on a desktop. The web page sets
+    # app(quit) to 0 before the game starts.
+    if {![info exists ::app(quit)]} { set ::app(quit) [expr {!$::app(touch)}] }
+    if {$::g(state) eq "title"} title
     if {!$::app(touch) || [catch {tk insets .}]} return
     catch { wm attributes . -orientation landscape }
     update idletasks

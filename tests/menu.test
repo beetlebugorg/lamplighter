@@ -1,0 +1,35 @@
+# Tests of the menus of the title and of the pause (core/menu.tcl).
+#
+# Copyright (C) 2026 Jeremy Collins
+# SPDX-License-Identifier: AGPL-3.0-or-later
+source [file join [file dirname [info script]] .. core load.tcl]
+
+test menu-1.1 {the title has Quit only when the host can quit} -body {
+    set app(quit) 0; set a [titleEntries]
+    set app(quit) 1; set b [titleEntries]
+    set app(quit) 0
+    list $a $b
+} -result {{continue levels run} {continue levels run quit}}
+
+test menu-1.2 {the pause has resume, restart, and title} -body {
+    pauseEntries
+} -result {resume restart title}
+
+test menu-2.1 {a move goes down and up and stops at the ends} -body {
+    set e {continue levels run}
+    list [menuMove $e continue 1] [menuMove $e run 1] [menuMove $e continue -1] [menuMove $e run -2]
+} -result {levels run continue continue}
+
+test menu-2.2 {an unknown entry moves to the first} -body {
+    menuMove {resume restart title} nosuch 1
+} -result resume
+
+test menu-3.1 {the entry under a point of the title} -body {
+    set e {continue levels run}
+    lmap y {70 80 88 97 114 125 200} { menuAt title $e $y }
+} -result {{} continue continue levels run {} {}}
+
+test menu-3.2 {the row of each entry of the pause and the point that hits it} -body {
+    set e [pauseEntries]
+    lmap i {0 1 2} { menuAt pause $e [menuY pause $i] }
+} -result {resume restart title}

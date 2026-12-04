@@ -53,17 +53,28 @@ tap 236 120
 check mouse-tap-play $g(state) play
 set app(touch) 1
 title
-tap 400 120
-check tap-right-third $g(pick) levels
-tap 236 120
-check tap-middle-picker $g(state) pick
+tap 236 [menuY title 1]
+check tap-entry-picker $g(state) pick
 tap 150 40
 check tap-card-plays [list $g(state) $g(level)] {play 1}
 check auto-mode $g(auto) 1
 tap 450 10
 check pause $g(paused) 1
-tap 300 120
-check play-on $g(paused) 0
+tap 236 [menuY pause 0]
+check tap-resume $g(paused) 0
+keys::press Escape 1; keys::press Escape 0
+check escape-pauses $g(paused) 1
+input down press; input down release
+input a press; input a release
+check restart [list $g(paused) $g(state) $g(frames) $g(level)] {0 play 0 1}
+frames 30
+input start press; input start release
+check start-pauses $g(paused) 1
+input pause press; input pause release
+check pause-key-resumes $g(paused) 0
+input pause press; input down press; input down press; input a press
+check pause-title $g(state) title
+check title-menu [llength [.nb.s0 find withtag menu]] [llength [titleEntries]]
 playLevel 5
 check street-run $g(state) run
 frames 4000
@@ -74,5 +85,9 @@ frames 900
 check endless-run $g(state) run
 check items [expr {[llength [.nb.s0 find all]] < 320}] 1
 set app(touch) 0
+set app(quit) 1
+title
+check quit-entry [lindex [titleEntries] end] quit
+set app(quit) 0
 puts "smoke: $fails failed"
 exit [expr {$fails > 0}]
