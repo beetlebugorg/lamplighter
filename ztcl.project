@@ -1,0 +1,14 @@
+# The project file of Lamplighter. ztcl reads it with no command run.
+# The game is pure Tcl and Tk. `file` and `channels` are for the save
+# file in the data folder of the app.
+format   1
+kind     app
+name     lamplighter
+version  0.1.0
+tcl      9.1
+main     main.tcl
+files    {core ui}
+allow    {file channels}
+tests    tests
+requires {}
+made-by  {ztcl 1.0.0-beta.8 tool 1}

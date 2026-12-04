@@ -1,0 +1,52 @@
+# The progress of the player and its save format. The best time of each
+# hand level is in `best`, the best {seconds stars} of each street in
+# `sbest`, and the endless run has its best score and the seed of the
+# next run in `run`. `save` writes the text of the save into app(save),
+# and the host stores that text. No Tk, no clock, no file, no random.
+#
+# The save text is a dict: unlocked N best {LEVEL SECONDS ...} run SCORE
+# seed SEED streets {INDEX {SECONDS STARS} ...}.
+#
+# Copyright (C) 2026 Jeremy Collins
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+array set best {}
+array set sbest {}
+
+# Gives the save text of the current progress, and puts it in app(save).
+proc save {} {
+    set ::app(save) [list unlocked $::g(unlocked) best [array get ::best] run $::run(best) seed $::run(next) streets [array get ::sbest]]
+}
+
+# Reads a save text. A save with no "unlocked" key changes no state and
+# gives 0. A bad value of one key leaves the value of that key as it is.
+proc restore {data} {
+    global g best
+    if {[catch {dict get $data unlocked} u]} { return 0 }
+    if {![string is integer -strict $u]} { return 0 }
+    set g(unlocked) [expr {max(1, min(5, $u))}]
+    if {![catch {dict get $data best} b]} { catch { array set best $b } }
+    if {![catch {dict get $data run} r] && [string is integer -strict $r]} { set ::run(best) $r }
+    if {![catch {dict get $data seed} r] && [string is integer -strict $r]} { set ::run(next) $r }
+    if {![catch {dict get $data streets} r]} { catch { array set ::sbest $r } }
+    return 1
+}
+
+proc done {n} { expr {$n < 5 ? [info exists ::best($n)] : [info exists ::sbest([expr {$n - 5}])]} }
+proc stars {n} {
+    if {$n < 5} { return [expr {[info exists ::best($n)] ? 3 : 0}] }
+    expr {[info exists ::sbest([expr {$n - 5}])] ? [lindex $::sbest([expr {$n - 5}]) 1] : 0}
+}
+proc doneCount {} { set k 0; for {set n 0} {$n < [count]} {incr n} { if {[done $n]} { incr k } }; return $k }
+# A level opens when one of the three before it is done.
+proc isOpen {n} {
+    if {$n < 3} { return 1 }
+    for {set k [expr {$n - 3}]} {$k < $n} {incr k} { if {[done $k]} { return 1 } }
+    return 0
+}
+proc openCount {} { set k 0; for {set n 0} {$n < [count]} {incr n} { if {[isOpen $n]} { incr k } }; return $k }
+# The first level that is open and not done, or 0.
+proc continueAt {} {
+    for {set n 0} {$n < [count]} {incr n} { if {[isOpen $n] && ![done $n]} { return $n } }
+    return 0
+}
