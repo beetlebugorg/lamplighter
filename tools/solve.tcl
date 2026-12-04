@@ -1,7 +1,7 @@
 # Finds a route for each hand level: a beam search over the moves of
 # core/route.tcl. Each node is the state after a move. Two states with
 # the same street, place (in cells of 6 pixels), speed, lit lamps, and
-# boards are the same node (with boats: in the same 24 frames), and the first one wins. The beam keeps the
+# boards are the same node (with a moving part: in the same 24 frames), and the first one wins. The beam keeps the
 # WIDTH nodes with the best score: the count of lit lamps first, then the
 # distance to the next dark lamp, or to the gate when all are lit. The
 # first node that finishes the level gives the route.
@@ -22,7 +22,8 @@ proc unsnap {s} {
 }
 proc key {} {
     global g h hold lit crumb
-    list [expr {[llength [data boats]] ? $g(frames) / 24 : 0}] $g(scene) [expr {int($h(x) / 6)}] [expr {int($h(y) / 6)}] [expr {round($h(vx))}] [expr {$h(vy) < 0}] $h(ground) $hold(jump) \
+    set moving [expr {[llength [data boats]] + [llength [data tiles]] + [llength [data lifts]] + [llength [data bridges]] + [llength [data winds]]}]
+    list [expr {$moving ? $g(frames) / 24 : 0}] $g(scene) [expr {int($h(x) / 6)}] [expr {int($h(y) / 6)}] [expr {round($h(vx))}] [expr {$h(vy) < 0}] $h(ground) $hold(jump) \
         [lsort [array names lit]] [lsort [array names crumb]]
 }
 

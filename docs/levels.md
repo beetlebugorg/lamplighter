@@ -17,7 +17,7 @@
 | 9 | Old Wall | Gate Arch, Rampart, Watchtower | A board under an arch, a moat, and a spring to a ledge. |
 | 10 | Lantern Hill | Path, Terraces, Crown | Steps, a boat and a board over the water, and the crown of the hill. |
 
-Each level is a file of `levels/`. A file is a list of `street NAME {PART LIST ...}`, with the parts blocks, ledges, lamps, springs, boats, crumbles (boards), and water. The core checks each part when the game reads the file, and a fault gives the file and the line.
+Each level is a file of `levels/`. A file is a list of `street NAME {PART LIST ...}`, with the parts blocks, ledges, lamps, springs, boats, crumbles (boards), water, winds, tiles, lifts, and bridges (drawbridges). The core checks each part when the game reads the file, and a fault gives the file and the line.
 
 The tests replay a route through each hand level and check that it finishes the level. `tools/solve.tcl` finds the routes.
 

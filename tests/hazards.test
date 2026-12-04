@@ -1,0 +1,118 @@
+# Tests of the hazards (core/hazards.tcl) in the physics of a hand level:
+# wind, falling tiles, lifts, and drawbridges.
+#
+# Copyright (C) 2026 Jeremy Collins
+# SPDX-License-Identifier: AGPL-3.0-or-later
+source [file join [file dirname [info script]] .. levels load.tcl]
+
+# Hand level 0 with one street of the given parts, for one test.
+proc testStreet {parts} {
+    set ::saved $::levels
+    lset ::levels 0 [parseLevel Test [list street Test $parts]]
+    startLevel 0
+    array set ::hold {left 0 right 0 jump 0}
+    set ::events {}
+}
+proc restoreLevels {} { set ::levels $::saved }
+proc frames {n} { for {set i 0} {$i < $n && $::g(state) eq "play"} {incr i} { step }; set ::events {} }
+
+test hazard-1.1 {a gust of wind pushes the hero to the left} -setup {
+    testStreet {blocks {{0 196 472}} winds {{0 472 -1 400}}}
+} -body {
+    set h(x) 200
+    frames 40
+    expr {$h(x) < 170}
+} -cleanup restoreLevels -result 1
+
+test hazard-1.2 {the wind is calm for the second half of its period} -setup {
+    testStreet {blocks {{0 196 472}} winds {{0 472 -1 400}}}
+} -body {
+    frames 200
+    set h(x) 200
+    frames 100
+    set h(x)
+} -cleanup restoreLevels -result 200
+
+test hazard-1.3 {the wind pushes only between its two x} -setup {
+    testStreet {blocks {{0 196 472}} winds {{300 472 -1 400}}}
+} -body {
+    set h(x) 200
+    frames 40
+    set h(x)
+} -cleanup restoreLevels -result 200
+
+test hazard-2.1 {a tile shows its shadow, then falls, then lies on the block} -body {
+    set cur(blocks) {{0 196 472}}
+    list [tileState {100 0 200} 10] [tileState {100 0 200} 50] [tileState {100 0 200} 199]
+} -result {shadow {fall 40} {}}
+
+test hazard-2.2 {a falling tile puts out the flame of the hero under it} -setup {
+    testStreet {blocks {{0 196 472}} tiles {{100 0 400}}}
+} -body {
+    frames 30
+    set h(x) 100; set h(spawnX) 300
+    set hit 0
+    for {set i 0} {$i < 200 && !$hit} {incr i} { step; if {"tilehit 0" in $events} { set hit 1 }; set events {} }
+    list $hit $h(x) [expr {$g(dark) > 0.05}]
+} -cleanup restoreLevels -result {1 300 1}
+
+test hazard-2.3 {a tile does not touch a hero that stands to the side} -setup {
+    testStreet {blocks {{0 196 472}} tiles {{100 0 400}}}
+} -body {
+    frames 30
+    set h(x) 120
+    set hit 0
+    for {set i 0} {$i < 200} {incr i} { step; if {"tilehit 0" in $events} { set hit 1 }; set events {} }
+    set hit
+} -cleanup restoreLevels -result 0
+
+test hazard-3.1 {a lift goes from y0 to y1 and back in its period} -body {
+    lmap f {0 50 100} { format %.1f [liftY {0 190 60 90 100} $f] }
+} -result {190.0 90.0 190.0}
+
+test hazard-3.2 {the hero on a lift goes up with it} -setup {
+    testStreet {lifts {{80 190 160 100 240}} water {{0 472}}}
+} -body {
+    set h(x) 120; set h(y) 170
+    frames 10
+    set on [expr {$h(ground) && $h(lift) == 0}]
+    frames 110
+    list $on $h(ground) [expr {abs($h(y) + 7 - [liftY {80 190 160 100 240} $g(frames)]) < 0.5}] [expr {$h(y) < 110}]
+} -cleanup restoreLevels -result {1 1 1 1}
+
+test hazard-4.1 {a drawbridge is a floor while it is down} -setup {
+    testStreet {bridges {{0 196 472 400}}}
+} -body {
+    frames 60
+    list $h(ground) $h(y)
+} -cleanup restoreLevels -result {1 189}
+
+test hazard-4.2 {the hero falls when the drawbridge goes up} -setup {
+    testStreet {bridges {{0 196 472 400}}}
+} -body {
+    frames 199
+    set before $h(ground)
+    frames 3
+    list $before $h(ground)
+} -cleanup restoreLevels -result {1 0}
+
+test hazard-5.1 {a hazard with a bad value gives an error with its street} -body {
+    list [catch {parseLevel T {street A {tiles {{100 0 10}}}} t.tcl 1} e] $e
+} -result {1 {t.tcl:1: a part of tiles in A is outside the street: 100 0 10}}
+
+test hazard-5.2 {a lift that moves faster than half a pixel a frame gives an error} -body {
+    catch {parseLevel T {street A {lifts {{0 190 60 90 100}}}} t.tcl 1}
+} -result 1
+
+test hazard-6.1 {the same inputs give the same frames with each hazard} -body {
+    set out {}
+    foreach k {1 2} {
+        testStreet {blocks {{0 196 200} {300 196 472}} winds {{0 472 -0.5 90}} tiles {{150 0 120}} lifts {{200 190 300 150 300}} bridges {{200 196 300 160}}}
+        playInput right 1
+        for {set i 0} {$i < 500} {incr i} { if {$i % 50 == 0} { playInput a 1 } elseif {$i % 50 == 15} { playInput a 0 }; step }
+        set events {}
+        lappend out [list $h(x) $h(y) $g(dark)]
+        restoreLevels
+    }
+    expr {[lindex $out 0] eq [lindex $out 1]}
+} -result 1

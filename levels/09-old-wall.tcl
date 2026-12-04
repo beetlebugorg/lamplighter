@@ -1,4 +1,5 @@
-# Old wall: an arch with a board, the rampart over a moat, and the watchtower.
+# Old wall: an arch with a board, the rampart over a moat in the wind,
+# and the watchtower.
 #
 # Copyright (C) 2026 Jeremy Collins
 # SPDX-License-Identifier: AGPL-3.0-or-later
@@ -13,6 +14,7 @@ level {Old Wall} {
         blocks {{0 196 60} {60 146 200} {260 146 400} {400 196 472}}
         lamps {{130 116} {330 116}}
         water {{200 260}}
+        winds {{150 300 1.0 160}}
     }
     street Watchtower {
         blocks {{0 196 472}}

@@ -42,6 +42,10 @@ Escape, Enter, or the mark at the top right pauses a level or a run. The pause h
 | Boat | A floor that swings over the water. It moves you with it. |
 | Spring | Sends you high into the air. |
 | Water | Puts out the flame. |
+| Wind | A gust pushes you for half of each period. Streaks show it. |
+| Falling tile | A shadow shows on the floor, then a roof tile falls there. It puts out the flame. |
+| Lift | A floor on a rope that goes up and down. It moves you with it. |
+| Drawbridge | A floor that is down for half of each period and up for the other half. |
 
 ## Streets and stars
 
