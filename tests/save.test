@@ -132,3 +132,39 @@ test progress-2.4 {the goal time is met only by the gate before the time} -setup
     startLevel 1
     list [lindex $::levels 1 2] [goalMet 1 12.5] [goalMet 1 13.5]
 } -result {{time 13} 1 0}
+
+test times-1.1 {a time shows as minutes, seconds, and tenths, cut and not rounded} -body {
+    list [timeText 0] [timeText 59] [timeText 340] [timeText 3725] [secsText 5.7] [secsText 75.0]
+} -result {0:00.0 0:00.9 0:05.6 1:02.0 0:05.7 1:15.0}
+
+test times-1.2 {a slower run keeps the best time, and a faster run takes its place} -setup fresh -body {
+    set route [lindex [split [string trim [read [set f [open [file join [file dirname [info script]] data routes.txt]]]]] \n] 0 2]
+    close $f
+    replay 0 $route; set first $best(0)
+    set best(0) 1.0
+    replay 0 $route; set kept $best(0)
+    set best(0) 99.0
+    replay 0 $route
+    list $first $kept $best(0)
+} -result {5.7 1.0 5.7}
+
+test times-1.3 {the best times list each entry that is done, in order} -setup fresh -body {
+    set best(1) 12.3; set best(0) 5.7; set ::goalDone(0) 1
+    set ::sbest(2) {40.5 2}
+    bestRows
+} -result [list {0 {Lantern Lane} 5.7 2} {1 {Mill Steps} 12.3 1} [list [expr {[handCount] + 2}] {Ember Roofs 1} 40.5 2]]
+
+test times-1.4 {the sum of the hand levels needs each one done} -setup fresh -body {
+    for {set n 0} {$n < [handCount] - 1} {incr n} { set best($n) 10.5 }
+    set a [handTotal]
+    set best([expr {[handCount] - 1}]) 4.0
+    list $a [handTotal]
+} -result {{} 98.5}
+
+test times-1.5 {the best times go through a save} -setup fresh -body {
+    set best(3) 20.4; set ::sbest(0) {33.3 3}
+    set text [save]
+    fresh
+    restore $text
+    list $best(3) $::sbest(0) [timeText [expr {round($best(3) * 60)}]]
+} -result {20.4 {33.3 3} 0:20.4}

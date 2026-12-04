@@ -2,7 +2,8 @@
 # selection, and the entry under a point. The view draws them. No Tk, no
 # clock, no file, no random.
 #
-# The title has Continue, Streets (the picker), Endless street, and Quit
+# The title has Continue, Streets (the picker), Best times, Endless
+# street, and Quit
 # when the host can quit (app(quit) is 1). The pause has Resume,
 # Restart, and Title.
 #
@@ -13,7 +14,7 @@
 set menuRows {title {80 17} pause {104 20}}
 
 proc titleEntries {} {
-    set e {continue levels run}
+    set e {continue levels times run}
     if {[info exists ::app(quit)] && $::app(quit)} { lappend e quit }
     return $e
 }

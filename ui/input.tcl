@@ -32,7 +32,8 @@ proc input {key state} {
         }
         return
     }
-    if {$on && $key eq "pause"} { pause; return }
+    # Escape is the pause in a level and the way back in a list.
+    if {$on && $key eq "pause"} { if {$g(state) in {pick times}} { set key b } else { pause; return } }
     switch $g(state) {
         title {
             if {!$on} return
@@ -45,6 +46,10 @@ proc input {key state} {
         play { if {$on && $key eq "start"} { pause } else { playInput $key $on } }
         run {
             if {$on && $key eq "start"} { pause } elseif {$on && $key in {a up b}} { set run(press) 1 }
+        }
+        times {
+            if {!$on} return
+            switch $key { left - up { times [expr {$g(timesPage) - 1}] } right - down { times [expr {$g(timesPage) + 1}] } a - b - start { title } }
         }
         pick {
             if {!$on} return
@@ -100,6 +105,7 @@ proc tap {x y} {
             if {$e ne ""} { set g(pick) $e; pickGo $e } else { switch $third { left { pickAt -1 } right { pickAt 1 } middle { pickGo $g(pick) } } }
         }
         pick { pickTap $x $y }
+        times { switch $third { left { times [expr {$g(timesPage) - 1}] } right { times [expr {$g(timesPage) + 1}] } middle { title } } }
         streetclear { input [expr {$third eq "left" ? "b" : "a"}] press }
         play { if {$g(auto)} { input a press } }
         run { set run(press) 1 }

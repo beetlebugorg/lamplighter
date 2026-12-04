@@ -62,6 +62,10 @@ A street of the generator has a gate at its end. The hero walks by itself, and a
 
 The endless street has no end. It gets faster and darker as you go. The score is 10 for each lamp and 1 for each meter. Each run has a new seed, and the end screen shows it.
 
+## Times
+
+The bar at the top shows the time of the level, and the best time when there is one. **Best times** on the title lists the best time and the stars of each level and street that is lit, and the sum of the hand levels when each one is lit.
+
 ## Goals and stars
 
 Each hand level has a goal: each drop of oil, or the gate before a time. The title card of the level shows it. A hand level gives up to 3 stars:

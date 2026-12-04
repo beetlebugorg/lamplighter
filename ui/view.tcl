@@ -316,7 +316,9 @@ proc draw {} {
     if {$g(state) in {run runover streetclear}} {
         $c itemconfigure hud -text "Lamps $::run(lit)   [expr {int($h(x) / 10)}] m"
     } else {
-        $c itemconfigure hud -text "[lindex $::levels $g(level) 0]   [format %02d:%02d [expr {$g(frames) / 3600}] [expr {($g(frames) / 60) % 60}]]"
+        set n $g(level)
+        set b [expr {[info exists ::best($n)] ? "   best [secsText $::best($n)]" : ""}]
+        $c itemconfigure hud -text "[lindex $::levels $n 0]   [timeText $g(frames)]$b"
     }
     set left [expr {1 - $g(dark)}]
     set bx [expr {[lindex [$c coords hudbar] 0] + 1}]
@@ -351,6 +353,7 @@ proc pickGo {entry} {
     switch $entry {
         run { runStart }
         levels { picker [continueAt] }
+        times { times 0 }
         quit { exit }
         default { playLevel [continueAt] }
     }
@@ -374,6 +377,7 @@ proc title {} {
     set c .nb.s0
     $c itemconfigure hero -state normal
     $c itemconfigure hud -text ""
+    $c itemconfigure oil -state hidden
     $c itemconfigure hudbar -state hidden; $c itemconfigure hudfill -state hidden; $c itemconfigure pausemark -state hidden
     $c create text 236 44 -text "LAMPLIGHTER" -fill $ink(gold) -font {TkFixedFont 30 bold} -tags title
     set i 0
@@ -381,6 +385,7 @@ proc title {} {
         switch $e {
             continue { set n [continueAt]; set name "Continue: [expr {$n + 1}]. [levelName $n]"; set b "[doneCount] of [count] streets lit" }
             levels { set name "All streets"; set b "[openCount] of [count] open" }
+            times { set name "Best times"; set t [handTotal]; set b [expr {$t eq "" ? "[llength [bestRows]] times" : "all [handCount] levels in [secsText $t]"}] }
             run { set name "Endless street"; set b [expr {$run(best) ? "best $run(best)" : "no run yet"}] }
             quit { set name "Quit"; set b "" }
         }
@@ -730,4 +735,40 @@ proc moveHazards {c} {
         }
         incr n
     }
+}
+
+# The list of best times: 10 rows on a page, with the number, the name,
+# the time, and the stars of each entry that is done. Under the rows: the
+# sum of the hand levels when each one is done.
+proc times {page} {
+    global g ink
+    set g(state) times
+    set rows [bestRows]
+    set pages [expr {max(1, ([llength $rows] + 9) / 10)}]
+    set g(timesPage) [expr {max(0, min($pages - 1, $page))}]
+    foreach t [.nb tabs] { .nb forget $t }
+    .nb add .nb.s0 -text "Best times"
+    useTheme 0
+    set c .nb.s0
+    $c delete all
+    $c configure -background #15122a
+    $c create text 236 18 -text "Best times" -fill $ink(gold) -font {TkFixedFont 14 bold}
+    if {![llength $rows]} {
+        $c create text 236 110 -text "Light a street to get a time." -fill $ink(text) -font {TkFixedFont 11}
+    }
+    set y 42
+    foreach r [lrange $rows [expr {$g(timesPage) * 10}] [expr {$g(timesPage) * 10 + 9}]] {
+        lassign $r n name secs st
+        $c create text 70 $y -text "[expr {$n + 1}]." -anchor e -fill $ink(dim) -font {TkFixedFont 10}
+        $c create text 80 $y -text $name -anchor w -fill $ink(text) -font {TkFixedFont 10}
+        $c create text 350 $y -text [secsText $secs] -anchor e -fill $ink(text) -font {TkFixedFont 10 bold}
+        miniStars $c 410 $y $st
+        incr y 15
+    }
+    set t [handTotal]
+    if {$t ne ""} {
+        $c create text 236 200 -text "All [handCount] hand levels: [secsText $t]" -fill $ink(gold) -font {TkFixedFont 10 bold}
+    }
+    set help [expr {$::app(touch) ? "Tap left or right: page    Tap the middle: back" : "Left and Right: page [expr {$g(timesPage) + 1}] of $pages    B: back"}]
+    $c create text 236 222 -text $help -fill $ink(dim) -font {TkFixedFont 9 bold}
 }
