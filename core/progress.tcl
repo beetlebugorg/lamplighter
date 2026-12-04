@@ -5,8 +5,10 @@
 # and the host stores that text. No Tk, no clock, no file, no random.
 #
 # The save is a dict: version 2 unlocked N best {LEVEL SECONDS ...} run
-# SCORE seed SEED streets {INDEX {SECONDS STARS} ...} last ENTRY. last is
-# the entry that the player started last, for Continue. A save of
+# SCORE seed SEED streets {INDEX {SECONDS STARS} ...} last ENTRY oil
+# {LEVEL COUNT ...} goals {LEVEL 1 ...}. last is the entry that the
+# player started last, for Continue. oil has the most drops of oil in
+# one run of each hand level, and goals the hand levels with a goal met. A save of
 # version 1 has no version key and no last key, and reads the same.
 #
 # Copyright (C) 2026 Jeremy Collins
@@ -14,11 +16,13 @@
 
 array set best {}
 array set sbest {}
+array set oilBest {}
+array set goalDone {}
 set lastEntry -1
 
 # Gives the save text of the current progress, and puts it in app(save).
 proc save {} {
-    set ::app(save) [list version 2 unlocked $::g(unlocked) best [array get ::best] run $::run(best) seed $::run(next) streets [array get ::sbest] last $::lastEntry]
+    set ::app(save) [list version 2 unlocked $::g(unlocked) best [array get ::best] run $::run(best) seed $::run(next) streets [array get ::sbest] last $::lastEntry oil [array get ::oilBest] goals [array get ::goalDone]]
 }
 
 # Keeps n as the entry of Continue, and saves.
@@ -40,15 +44,25 @@ proc restore {data} {
     if {![catch {dict get $data run} r] && [string is integer -strict $r]} { set ::run(best) $r }
     if {![catch {dict get $data seed} r] && [string is integer -strict $r]} { set ::run(next) $r }
     if {![catch {dict get $data streets} r]} { catch { array set ::sbest $r } }
+    if {![catch {dict get $data oil} r]} { catch { array set ::oilBest $r } }
+    if {![catch {dict get $data goals} r]} { catch { array set ::goalDone $r } }
     if {![catch {dict get $data last} r] && [string is integer -strict $r] && $r >= -1 && $r < [count]} { set ::lastEntry $r }
     return 1
 }
 
 proc done {n} { expr {$n < [handCount] ? [info exists ::best($n)] : [info exists ::sbest([expr {$n - [handCount]}])]} }
 proc stars {n} {
-    if {$n < [handCount]} { return [expr {[info exists ::best($n)] ? 3 : 0}] }
+    if {$n < [handCount]} { return [handStars $n] }
     set i [expr {$n - [handCount]}]
     expr {[info exists ::sbest($i)] ? [lindex $::sbest($i) 1] : 0}
+}
+# The stars of hand level n: one for the gate, one for the goal, and one
+# for each drop of oil in one run.
+proc handStars {n} {
+    if {![info exists ::best($n)]} { return 0 }
+    set all 0
+    foreach s [lindex $::levels $n 1] { incr all [llength [lindex $s 12]] }
+    expr {1 + [info exists ::goalDone($n)] + ([info exists ::oilBest($n)] && $::oilBest($n) >= $all)}
 }
 proc doneCount {} { set k 0; for {set n 0} {$n < [count]} {incr n} { if {[done $n]} { incr k } }; return $k }
 # A level opens when one of the three before it is done.

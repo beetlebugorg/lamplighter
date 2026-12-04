@@ -15,17 +15,18 @@ set W 472; set H 232
 # springs {x y}, boats {x0 y x1 dx frames} that swing, crumbling boards
 # {x0 y x1}, water {x0 x1}, and the hazards (core/hazards.tcl): winds
 # {x0 x1 force period}, tiles {x y0 period}, lifts {x0 y0 x1 y1 period},
-# and drawbridges {x0 y x1 period}. The gate is at the right of the last
-# street.
+# and drawbridges {x0 y x1 period}, and drops of oil {x y}. The gate is
+# at the right of the last street. A level has a goal: `oil all` (each
+# drop of oil) or `time SECONDS` (the gate before the time).
 set levels {}
 
 # The parts of a street and the count of numbers of each part.
-set partSize {blocks 3 ledges 3 lamps 2 springs 2 boats 5 crumbles 3 water 2 winds 4 tiles 3 lifts 5 bridges 4}
+set partSize {blocks 3 ledges 3 lamps 2 springs 2 boats 5 crumbles 3 water 2 winds 4 tiles 3 lifts 5 bridges 4 oil 2}
 
-# Reads the text of one level: a list of `street NAME {PART LIST ...}`.
-# file and line give the place of the text for an error. Gives the level
-# {name streets}, or an error "FILE:LINE: TEXT" with the line of the
-# street that has the fault.
+# Reads the text of one level: a list of `street NAME {PART LIST ...}`
+# and at most one `goal KIND VALUE`. file and line give the place of the
+# text for an error. Gives the level {name streets goal}, or an error
+# "FILE:LINE: TEXT" with the line of the street that has the fault.
 proc parseLevel {name body {file level} {line 1}} {
     global W H partSize
     set fail {{what {street ""}} {
@@ -37,10 +38,21 @@ proc parseLevel {name body {file level} {line 1}} {
     }}
     if {[catch {llength $body} len]} { apply $fail "the level is not a list" }
     if {$len % 3 || $len == 0} { apply $fail "a level is a list of street NAME PARTS" }
-    if {$len / 3 > 3} { apply $fail "a level has at most 3 streets" }
     set streets {}
+    set goal {}
     foreach {word sname parts} $body {
+        if {$word eq "goal"} {
+            if {$goal ne ""} { apply $fail "a level has one goal" goal }
+            switch -- $sname {
+                oil { if {$parts ne "all"} { apply $fail "the goal oil has the value all" goal } }
+                time { if {![string is double -strict $parts] || $parts <= 0} { apply $fail "the goal time has a count of seconds" goal } }
+                default { apply $fail "unknown goal \"$sname\"" goal }
+            }
+            set goal [list $sname $parts]
+            continue
+        }
         if {$word ne "street"} { apply $fail "\"$word\" is not \"street\"" $sname }
+        if {[llength $streets] == 3} { apply $fail "a level has at most 3 streets" $sname }
         if {[catch {dict size $parts}]} { apply $fail "the parts of $sname are not a dict" $sname }
         set out [list $sname]
         dict for {k v} $parts { if {![dict exists $partSize $k]} { apply $fail "unknown part \"$k\" in $sname" $sname } }
@@ -56,6 +68,7 @@ proc parseLevel {name body {file level} {line 1}} {
                     winds { lassign $p x0 x1 force per; set ok [expr {$x0 >= 0 && $x1 <= $W && $x0 < $x1 && abs($force) <= 3 && $per >= 2}] }
                     tiles { lassign $p x y0 per; set ok [expr {$x >= 0 && $x <= $W && $y0 >= 0 && $y0 <= $H && $per >= 60}] }
                     lifts { lassign $p x0 y0 x1 y1 per; set ok [expr {$x0 >= 0 && $x1 <= $W && $x0 < $x1 && $y0 >= 0 && $y0 <= $H && $y1 >= 0 && $y1 <= $H && $per >= 2 * abs($y1 - $y0)}] }
+                    oil { lassign $p x y; set ok [expr {$x >= 0 && $x <= $W && $y >= 0 && $y <= $H}] }
                     bridges { lassign $p x0 y x1 per; set ok [expr {$x0 >= 0 && $x1 <= $W && $x0 < $x1 && $y >= 0 && $y <= $H && $per >= 2}] }
                     default { lassign $p x0 y x1; set ok [expr {$x0 >= 0 && $x1 <= $W && $x0 < $x1 && $y >= 0 && $y <= $H}] }
                 }
@@ -65,7 +78,18 @@ proc parseLevel {name body {file level} {line 1}} {
         }
         lappend streets $out
     }
-    list $name $streets
+    if {![llength $streets]} { apply $fail "a level has at least one street" }
+    list $name $streets $goal
+}
+
+# The goal of hand level n as text.
+proc goalText {n} {
+    lassign [lindex $::levels $n 2] kind v
+    switch -- $kind {
+        oil { return "each drop of oil" }
+        time { return "the gate in $v s" }
+        default { return "" }
+    }
 }
 
 # The count of hand levels: the first entries of the picker.

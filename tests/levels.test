@@ -15,9 +15,9 @@ test levels-1.1 {there are 10 hand levels of 2 or 3 streets} -body {
     lmap l $levels { llength [lindex $l 1] }
 } -result {2 3 3 3 3 3 3 3 3 3}
 
-test levels-1.2 {each street has a name and 11 lists of parts} -body {
+test levels-1.2 {each street has a name and 12 lists of parts} -body {
     set bad {}
-    foreach l $levels { foreach s [lindex $l 1] { if {[llength $s] != 12} { lappend bad [lindex $s 0] } } }
+    foreach l $levels { foreach s [lindex $l 1] { if {[llength $s] != 13} { lappend bad [lindex $s 0] } } }
     set bad
 } -result {}
 
@@ -70,7 +70,7 @@ test levels-4.2 {each hand level has a name that no other level has} -body {
 
 test levels-5.1 {a level file reads into the street lists of the core} -body {
     parseLevel Test {street One {blocks {{0 196 472}} lamps {{236 166}}}}
-} -result {Test {{One {{0 196 472}} {} {{236 166}} {} {} {} {} {} {} {} {}}}}
+} -result {Test {{One {{0 196 472}} {} {{236 166}} {} {} {} {} {} {} {} {} {}}} {}}
 
 test levels-5.2 {a part outside the street gives an error with the line of its street} -body {
     parseLevel Test "street One {\n blocks {{0 196 472}}\n}\nstreet Two {\n blocks {{0 196 900}}\n}" t.tcl 10
@@ -101,3 +101,24 @@ test levels-5.8 {a level file is read as data: a command in it is not run} -body
     catch {parseLevel Test {street One {blocks {[set ::ran 1]}}}}
     set ran
 } -result 0
+
+test levels-6.1 {each hand level has a goal and 2 drops of oil in each street} -body {
+    lmap l $levels { expr {[llength [lindex $l 2]] == 2 && [lsearch -not -all [lmap s [lindex $l 1] { llength [lindex $s 12] }] 2] eq ""} }
+} -result {1 1 1 1 1 1 1 1 1 1}
+
+test levels-6.2 {a bad goal gives an error} -body {
+    list [catch {parseLevel T {street A {} goal time -3} t.tcl 1} e] $e [catch {parseLevel T {street A {} goal gems all} t.tcl 1} e] $e
+} -result {1 {t.tcl:1: the goal time has a count of seconds} 1 {t.tcl:1: unknown goal "gems"}}
+
+test levels-6.3 {the route of each level with a goal of time meets it} -body {
+    set out {}
+    set f [open [file join [file dirname [info script]] data routes.txt]]
+    set lines [split [string trim [read $f]] \n]
+    close $f
+    foreach line $lines {
+        lassign $line n frames
+        lassign [lindex $levels $n 2] kind v
+        if {$kind eq "time"} { lappend out [expr {$frames / 60.0 <= $v}] }
+    }
+    set out
+} -result {1 1 1 1 1}

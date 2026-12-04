@@ -42,6 +42,7 @@ Escape, Enter, or the mark at the top right pauses a level or a run. The pause h
 | Boat | A floor that swings over the water. It moves you with it. |
 | Spring | Sends you high into the air. |
 | Water | Puts out the flame. |
+| Drop of oil | Pushes the night back a little. |
 | Wind | A gust pushes you for half of each period. Streaks show it. |
 | Falling tile | A shadow shows on the floor, then a roof tile falls there. It puts out the flame. |
 | Lift | A floor on a rope that goes up and down. It moves you with it. |
@@ -60,3 +61,11 @@ A street of the generator has a gate at its end. The hero walks by itself, and a
 ## The endless street
 
 The endless street has no end. It gets faster and darker as you go. The score is 10 for each lamp and 1 for each meter. Each run has a new seed, and the end screen shows it.
+
+## Goals and stars
+
+Each hand level has a goal: each drop of oil, or the gate before a time. The title card of the level shows it. A hand level gives up to 3 stars:
+
+1. The gate.
+2. The goal.
+3. Each drop of oil of the level in one run.
