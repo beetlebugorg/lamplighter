@@ -44,14 +44,33 @@ addEventListener("resize", () => {
   clearTimeout(timer);
   timer = setTimeout(() => { if (Math.abs(place() / k0 - 1) > 0.05) location.reload(); }, 300);
 });
+// The save: ztk.js keeps no storage, so the page keeps the save text of
+// the game (app(save)) in localStorage. It goes into the game as base64,
+// so its text cannot run as a script. The save text is ASCII, and a text
+// with other characters is dropped.
+const KEY = "lamplighter.save";
+let saved = "";
+try { saved = localStorage.getItem(KEY) || ""; } catch (e) { saved = ""; }
+let b64 = "";
+try { b64 = /^[\x20-\x7e]*$/.test(saved) ? btoa(saved) : ""; } catch (e) { b64 = ""; }
 try {
   const app = await mount(canvas, {
     wasm: "lamplighter.wasm",
     size: [GW, GH],
     theme: "dark",
-    script: `set ::app(touch) ${touch}; set ::app(quit) 0`,
+    script: `set ::app(touch) ${touch}; set ::app(quit) 0; set ::app(webSave) [binary decode base64 {${b64}}]`,
   });
   window.lamplighter = app;
+  const keep = () => {
+    const r = app.eval("set ::app(save)");
+    if (r.ok && r.result && r.result !== saved) {
+      saved = r.result;
+      try { localStorage.setItem(KEY, saved); } catch (e) { /* no storage: the save stays in the page */ }
+    }
+  };
+  setInterval(keep, 2000);
+  addEventListener("pagehide", keep);
+  document.addEventListener("visibilitychange", keep);
   status.remove();
 } catch (e) {
   status.textContent = "The game did not start: " + e;

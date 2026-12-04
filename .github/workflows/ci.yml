@@ -19,5 +19,7 @@ jobs:
         run: ztcl test
       - name: View test (headless)
         run: ztk --headless --exit-after-frames 2 tests/tk/smoke.tcl
+      - name: Save test (headless)
+        run: ztk --headless --exit-after-frames 2 tests/tk/save.tcl
       - name: Captures
         run: tools/shots.sh "$RUNNER_TEMP/shots"

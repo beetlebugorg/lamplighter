@@ -8,7 +8,7 @@ A problem of ztcl or ztk itself goes to the advisories of [ztcl](https://github.
 
 ## What the game can reach
 
-The game has two capabilities of ztcl, `file` and `channels`, for one file: the save `lamplighter.save` in the data folder of the app. It opens no socket and runs no process. The web build has no file system and keeps no save.
+The game has two capabilities of ztcl, `file` and `channels`, for its save: the save "lamplighter" of `ztk::game save` in the data folder of the app, and the save file `lamplighter.save` of version 0.1.0, read when there is no save of `ztk::game`. It opens no socket and runs no process. The web build has no file system and keeps the save in the local storage of the browser.
 
 The core reads no clock, opens no file, and uses no random but its seeded generator.
 

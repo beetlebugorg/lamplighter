@@ -1,10 +1,14 @@
 # The host of Lamplighter on a desktop, a phone, and the web: the save
 # file, the touch screen, and the fit of the game to the screen.
 #
-# - The save: the text of app(save) goes into lamplighter.save in
-#   `tk appdata` (the current folder when there is none) at each change,
-#   when the app has the file commands. The web build has none, so a
-#   run in a browser keeps no save.
+# - The save: the dict of app(save) goes into the save "lamplighter" of
+#   `ztk::game save` at each change: a file in the data folder of the
+#   app. On the web, the page keeps the text of app(save) in the local
+#   storage of the browser and gives it back in app(webSave). With no
+#   `ztk::game`, it goes into lamplighter.save in `tk appdata` (the
+#   current folder when there is none). At the start, the game reads the
+#   save of `ztk::game load`, else the file lamplighter.save of version
+#   0.1.0.
 # - A touch screen (`tk touchscreen`, or app(touch) set to 1 by the
 #   page): app(touch) is 1, the screen stays in landscape, and the game
 #   fills the screen inside `tk insets` at the largest zoom
@@ -22,7 +26,9 @@ proc host::savefile {} {
     if {[catch {tk appdata} dir] || $dir eq ""} { return lamplighter.save }
     return [file join $dir lamplighter.save]
 }
+proc host::hasGameSave {} { expr {[info commands ::ztk::game] ne ""} }
 proc host::store {args} {
+    if {[hasGameSave] && ![catch {ztk::game save lamplighter $::app(save)}]} return
     if {[info commands ::open] eq ""} return
     catch {
         set f [open [savefile] w]
@@ -31,10 +37,13 @@ proc host::store {args} {
     }
 }
 proc host::load {} {
+    # The web page gives the save that it keeps in the browser.
+    if {[info exists ::app(webSave)] && $::app(webSave) ne "" && [restore $::app(webSave)]} { save; title; return }
+    if {[hasGameSave] && ![catch {ztk::game load lamplighter {}} data] && [dict size $data] && [restore $data]} { title; return }
     if {[info commands ::open] eq "" || [catch {open [savefile]} f]} return
     set data [read $f]
     close $f
-    if {$data ne "" && [restore $data]} { title }
+    if {$data ne "" && [restore $data]} { save; title }
 }
 
 # The largest zoom at which the game fits inside the insets, with the

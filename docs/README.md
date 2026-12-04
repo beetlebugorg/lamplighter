@@ -4,7 +4,7 @@ Lamplighter is a platform game for one player. Night falls on a hill town, and y
 
 ![The title screen of Lamplighter](images/title.png)
 
-[Play in the browser](play/). The game runs in the page as WebAssembly. It works with a keyboard, a mouse, and a touch screen. The browser keeps no save.
+[Play in the browser](play/). The game runs in the page as WebAssembly. It works with a keyboard, a mouse, and a touch screen. The browser keeps the save.
 
 ## The game
 
