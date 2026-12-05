@@ -147,5 +147,6 @@ foreach {md title} $pages {
     puts "site: $name"
 }
 file copy -force [file join $root docs site style.css] [file join $out style.css]
+file copy -force [file join $root docs site social.png] [file join $out social.png]
 file mkdir [file join $out play]
 file copy -force [file join $root docs site play index.html] [file join $out play index.html]
