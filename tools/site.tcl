@@ -15,13 +15,14 @@ source [file join $root core load.tcl]
 set out [file normalize [lindex $argv 0]]
 file mkdir $out
 
-# The menu: {file title}, in order.
+# The pages: {file title link}, in the order of the links of the header.
+# The home page has no link: the logo of the header goes there.
 set pages {
-    README.md "Lamplighter"
-    how-to-play.md "How to play"
-    levels.md "Levels"
-    build.md "Build from source"
-    tutorial.md "Tutorial"
+    README.md "Lamplighter" ""
+    how-to-play.md "How to play" "How to play"
+    tutorial.md "Tutorial" "Tutorial"
+    levels.md "Levels" "Levels"
+    build.md "Build from source" "Build"
 }
 
 proc esc {s} { string map {& &amp; < &lt; > &gt; \" &quot;} $s }
@@ -129,17 +130,18 @@ proc convert {text} {
 set f [open [file join $root docs site page.html]]
 set template [read $f]
 close $f
-foreach {md title} $pages {
+foreach {md title -} $pages {
     set f [open [file join $root docs $md]]
     set body [convert [read $f]]
     close $f
     set name [expr {$md eq "README.md" ? "index.html" : "[file rootname $md].html"}]
     set menu ""
-    foreach {m t} $pages {
-        set href [expr {$m eq "README.md" ? "index.html" : "[file rootname $m].html"}]
-        append menu "<a href=\"$href\"[expr {$m eq $md ? { aria-current="page"} : {}}]>[esc $t]</a>\n"
+    foreach {m - link} $pages {
+        if {$link eq ""} continue
+        set href "[file rootname $m].html"
+        append menu "<a href=\"$href\"[expr {$m eq $md ? { aria-current="page"} : {}}]>[esc $link]</a>"
     }
-    append menu "<a class=\"play\" href=\"play/\">Play</a>\n"
+    append menu "<a class=\"bb-keep\" href=\"play/\">Play</a>"
     set page [string map [list @TITLE@ [esc $title] @MENU@ $menu @BODY@ $body] $template]
     set f [open [file join $out $name] w]
     puts -nonewline $f $page
@@ -147,5 +149,7 @@ foreach {md title} $pages {
     puts "site: $name"
 }
 file copy -force [file join $root docs site style.css] [file join $out style.css]
+file delete -force [file join $out kit]
+file copy -force [file join $root docs site kit] [file join $out kit]
 file mkdir [file join $out play]
 file copy -force [file join $root docs site play index.html] [file join $out play index.html]

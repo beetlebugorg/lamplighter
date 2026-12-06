@@ -3,6 +3,7 @@
 ## 0.2.0 (unreleased)
 
 - **Title and pause (#2):** the title is a menu of Continue, All streets, Endless street, and Quit on a desktop. Escape, Enter, or the mark "II" pauses a level or a run, and the pause has Resume, Restart, and Title. A window that goes to the background pauses the game.
+- **The header of the site:** each page of the docs site and the play page have the header of the beetlebug site kit, with the menu of the projects and the theme button. `docs/site/kit/` has a copy of the kit. The colors of the site are the night of the game in dark and a dusk in light.
 
 ## 0.1.0 (unreleased)
 
