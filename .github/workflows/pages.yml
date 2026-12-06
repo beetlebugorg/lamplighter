@@ -40,6 +40,8 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           cp "$RUNNER_TEMP/package/ztk.js" "$RUNNER_TEMP/package/webgpu.js" _site/play/
           ztk bundle --target wasm --runner "$RUNNER_TEMP/package/ztk.wasm" -o _site/play/lamplighter.wasm main.tcl core ui
+      - name: Add the 404 page of the lamplighter
+        run: cp "$GITHUB_WORKSPACE/.github/pages-404.html" "$GITHUB_WORKSPACE/_site/404.html"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
