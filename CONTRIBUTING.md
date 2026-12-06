@@ -6,4 +6,4 @@ Bug reports and ideas are welcome. Open an [issue](https://github.com/beetlebugo
 
 Report a security problem in private, as [SECURITY.md](SECURITY.md) says.
 
-A fork is free under the GNU AGPL 3.0 or later ([LICENSE](LICENSE)).
+A fork of the code is free under the GNU AGPL 3.0 or later ([LICENSE](LICENSE)). The license gives no right to the character, as the [README](README.md#license) says.

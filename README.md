@@ -47,7 +47,9 @@ The project accepts no code contributions or pull requests from outside. Bug rep
 
 ## License
 
-Copyright (C) 2026 Jeremy Collins. Lamplighter, with its art and its levels, is under the [GNU AGPL 3.0 or later](LICENSE).
+The code of Lamplighter is under the [GNU AGPL 3.0 or later](LICENSE). Copyright (C) 2026 Jeremy Collins.
 
-- A fork can change and share the game under the same license, with its source.
+The lamplighter, the character, is not under the AGPL. Its name and its look are Copyright (C) 2026 Jeremy Collins, with all rights reserved. The AGPL covers the code, and it gives no right to the character.
+
+- A fork can change and share the code under the same license, with its source.
 - A copy that people play over a network, such as a web page, must offer them the source of that copy.
