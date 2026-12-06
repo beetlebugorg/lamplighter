@@ -1,22 +1,73 @@
-/* The style of the docs site: the colors of the night of the game.
+/* The style of the docs site. The header and the fonts come from the
+   beetlebug site kit (kit/bb.css, a copy of beetlebug.org/kit/). This
+   file sets the color tokens of the kit, light and dark, and the rules
+   of the pages. Dark is the night of the game: the sky, the lamplight,
+   and the paper of the signs. Light is the same street at dusk.
    Copyright (C) 2026 Jeremy Collins
    SPDX-License-Identifier: AGPL-3.0-or-later */
-:root { color-scheme: dark; --bg: #15122a; --panel: #221c3c; --text: #f6ecd6; --dim: #c4badc; --gold: #ffd27a; --line: #3a3358; }
+:root {
+  --accent: #3b2f6e;
+  --accent-strong: #2a2054;
+  --accent-soft: #e4def0;
+  --accent-ink: #ffd27a;
+  --sib: #5d5578;
+  --bg: #f7f0e1;
+  --bg-soft: #eee4cf;
+  --bg-deep: #e2d6bb;
+  --surface: #fbf6ec;
+  --code-bg: #eee4cf;
+  --text: #241f3a;
+  --text-2: #3c3557;
+  --text-3: #5d5578;
+  --line: #ddd2bb;
+  --line-strong: #c3b597;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --accent: #ffd27a;
+    --accent-strong: #ffe2a3;
+    --accent-soft: #3a3050;
+    --accent-ink: #15122a;
+    --sib: #c4badc;
+    --bg: #15122a;
+    --bg-soft: #221c3c;
+    --bg-deep: #2c2550;
+    --surface: #1d1a33;
+    --code-bg: #221c3c;
+    --text: #f6ecd6;
+    --text-2: #e3d8c0;
+    --text-3: #c4badc;
+    --line: #3a3358;
+    --line-strong: #514878;
+  }
+}
+:root[data-theme="dark"] {
+  --accent: #ffd27a;
+  --accent-strong: #ffe2a3;
+  --accent-soft: #3a3050;
+  --accent-ink: #15122a;
+  --sib: #c4badc;
+  --bg: #15122a;
+  --bg-soft: #221c3c;
+  --bg-deep: #2c2550;
+  --surface: #1d1a33;
+  --code-bg: #221c3c;
+  --text: #f6ecd6;
+  --text-2: #e3d8c0;
+  --text-3: #c4badc;
+  --line: #3a3358;
+  --line-strong: #514878;
+}
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.55 system-ui, sans-serif; }
-header { border-bottom: 1px solid var(--line); background: var(--panel); }
-nav { max-width: 54rem; margin: 0 auto; padding: 0.6rem 1rem; display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; }
-nav a { color: var(--dim); text-decoration: none; }
-nav a[aria-current="page"] { color: var(--text); border-bottom: 2px solid var(--gold); }
-nav a.play { margin-left: auto; color: #15122a; background: var(--gold); padding: 0 0.8rem; border-radius: 4px; font-weight: 600; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.55 var(--sans); }
 main { max-width: 54rem; margin: 0 auto; padding: 1rem; }
-a { color: var(--gold); }
-h1, h2, h3 { line-height: 1.2; }
+a { color: var(--accent); }
+h1, h2, h3 { font-family: var(--head); line-height: 1.2; }
 img { max-width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); }
-code { background: var(--panel); padding: 0.1em 0.3em; border-radius: 3px; font-size: 0.92em; }
-pre { background: var(--panel); padding: 0.8rem; border-radius: 6px; overflow-x: auto; }
+code { font-family: var(--mono); background: var(--code-bg); padding: 0.1em 0.3em; border-radius: 3px; font-size: 0.92em; }
+pre { background: var(--code-bg); padding: 0.8rem; border-radius: 6px; overflow-x: auto; }
 pre code { padding: 0; }
 table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: 0.95em; }
 th, td { border: 1px solid var(--line); padding: 0.3rem 0.5rem; text-align: left; }
-th { background: var(--panel); }
-footer { max-width: 54rem; margin: 2rem auto; padding: 0 1rem; color: var(--dim); font-size: 0.9em; }
+th { background: var(--bg-soft); }
+footer { max-width: 54rem; margin: 2rem auto; padding: 0 1rem; color: var(--text-3); font-size: 0.9em; }
