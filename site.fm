@@ -12,6 +12,7 @@ url     https://beetlebug.org/lamplighter/
 description {Lamplighter is a platform game for one player in ztk. Light each lamp of a street before the night comes.}
 repo    https://github.com/beetlebugorg/lamplighter
 style   docs/style
+icons   {docs/site/favicon.svg}
 panel   1
 plugins docs/site/fm.tcl
 allow   file

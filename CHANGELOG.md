@@ -2,6 +2,7 @@
 
 ## 0.2.0 (unreleased)
 
+- **The top bar of the docs site:** the top bar of the beetlebug site kit of Flight Manual 1.0.0-alpha.3, with the search field at the center, the links Docs and Play in a sub-bar under it, and the GitHub mark. `docs/style/kit/` has a copy of the kit of Flight Manual. The workflow pins the action of release `v1.0.0-alpha.3`.
 - **Title and pause (#2):** the title is a menu of Continue, All streets, Endless street, and Quit on a desktop. Escape, Enter, or the mark "II" pauses a level or a run, and the pause has Resume, Restart, and Title. A window that goes to the background pauses the game.
 - **The docs site on Flight Manual:** Flight Manual builds the site from `site.fm`, in place of `tools/site.tcl`. Each page keeps its URL, and each old anchor of a heading stays. The site has the search panel of Flight Manual, with the filters `in:Play` and `in:Source`, completion, and the search by meaning. The plugin `docs/site/fm.tcl` writes the table of the streets from `core/levels.tcl`. The play page and its web build stay at `play/`.
 - **The header of the site:** each page of the docs site and the play page have the header of the beetlebug site kit, with the menu of the projects and the theme button. `docs/site/kit/` has a copy of the kit. The colors of the site are the night of the game in dark and a dusk in light.
