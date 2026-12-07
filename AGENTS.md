@@ -15,7 +15,7 @@ Use ztcl and ztk 1.0.0-beta.8 or later. `tools/get-tools.sh` downloads them and 
 | `ztk main.tcl` | Starts the game. |
 | `ztcl --allow file,channels --tclsh tools/solve.tcl ?LEVEL ...?` | Finds a route for each hand level. Its output goes in `tests/data/routes.txt`. |
 | `tools/shots.sh OUT` | Makes the captures of the docs. |
-| `ztcl --allow file,channels --tclsh tools/site.tcl OUT` | Builds the docs site. |
+| `flight-manual build -strict OUT` | Builds the docs site with Flight Manual (`site.fm`). Run `tools/shots.sh docs/images` first. |
 
 ## Rules
 

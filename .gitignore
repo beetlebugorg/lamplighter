@@ -12,3 +12,5 @@ build/
 *.exe
 *.zip
 *.tar.gz
+.fm-cache/
+docs/images/

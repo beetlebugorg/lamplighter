@@ -1,0 +1,32 @@
+# The docs site of Lamplighter, built by Flight Manual:
+#
+#   tools/shots.sh docs/images        # the captures, out of git
+#   flight-manual build -strict _site
+#
+# The page paths keep the URLs of the old site (tools/site.tcl). The
+# workflow .github/workflows/pages.yml adds the web build of the game to
+# play/. The plugin docs/site/fm.tcl writes the table of the streets.
+format  1
+title   Lamplighter
+url     https://beetlebug.org/lamplighter/
+description {Lamplighter is a platform game for one player in ztk. Light each lamp of a street before the night comes.}
+repo    https://github.com/beetlebugorg/lamplighter
+style   docs/style
+panel   1
+plugins docs/site/fm.tcl
+allow   file
+assets {
+    docs/images          images
+    docs/site/style.css  ""
+    docs/site/kit        kit
+    docs/site/play       play
+}
+pages {
+    docs/README.md        ""                Lamplighter
+    group Play
+    docs/how-to-play.md   how-to-play.html  "How to play"
+    docs/tutorial.md      tutorial.html     Tutorial
+    docs/levels.md        levels.html       Levels
+    group Source
+    docs/build.md         build.html        "Build from source"
+}

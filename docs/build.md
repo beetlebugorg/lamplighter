@@ -44,7 +44,9 @@ Serve `lamplighter.wasm`, `ztk.js`, `webgpu.js`, and `docs/site/play/index.html`
 
 ## Make the docs site
 
+The site is built by [Flight Manual](https://beetlebug.org/flight-manual/) from `site.fm`. Make the captures first:
+
 ```sh
-ztcl --allow file,channels --tclsh tools/site.tcl _site
-tools/shots.sh _site/images
+tools/shots.sh docs/images
+flight-manual build -strict _site
 ```
