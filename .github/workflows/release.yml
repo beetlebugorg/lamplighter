@@ -18,6 +18,9 @@ permissions:
   contents: read
 env:
   ZTK_VERSION: 1.0.0-beta.8
+  # The ztcl commit with the C64 compiler that the game needs, until a
+  # release of ztcl has it.
+  ZTCL_C64_COMMIT: 5d398c454d
 jobs:
   linux:
     runs-on: ubuntu-latest
@@ -75,8 +78,29 @@ jobs:
         with:
           name: macos
           path: out/*
+  c64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get Zig and build ztcl with the C64 compiler
+        run: |
+          curl -sSfL "https://ziglang.org/download/0.17.0/zig-x86_64-linux-0.17.0.tar.xz" -o "$RUNNER_TEMP/zig.tar.xz"
+          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
+          git clone -q https://github.com/beetlebugorg/ztcl "$RUNNER_TEMP/ztcl"
+          git -C "$RUNNER_TEMP/ztcl" checkout -q "$ZTCL_C64_COMMIT"
+          (cd "$RUNNER_TEMP/ztcl" && "$RUNNER_TEMP"/zig-x86_64-linux-0.17.0/zig build -Doptimize=ReleaseFast)
+          echo "$RUNNER_TEMP/ztcl/zig-out/bin" >> "$GITHUB_PATH"
+      - name: Check and build the C64 version
+        run: |
+          ztcl --allow file,channels,package --tclsh c64/build.tcl -check
+          mkdir -p out
+          ztcl --allow file,channels,package --tclsh c64/build.tcl -o out/lamplighter-c64.prg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c64
+          path: out/*
   publish:
-    needs: [linux, macos]
+    needs: [linux, macos, c64]
     runs-on: ubuntu-latest
     permissions:
       contents: write
