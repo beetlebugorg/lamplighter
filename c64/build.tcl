@@ -113,7 +113,7 @@ proc gameTable {{q 0}} {
     for {set r 4} {$r <= $::hillRow} {incr r} {
         lappend out [expr {51 + 8 * $r}] 0x21 0xd0 [lindex $s [expr {$r - 3}]]
     }
-    lappend out 250 2 0 1 0
+    lappend out 235 0x21 0xd0 6 250 2 0 1 0
     return $out
 }
 
@@ -224,6 +224,7 @@ proc graphics {} {
         bpat $bm(pat) {*}$logoTabs \
         gametbl [gameTable] stagetbl [gameTable] \
         titletbl [titleTable] blanktbl [blankTable] pool [bmPool] \
+        tblend {235 33 208 6 250 2 0 1 0} \
         msg1 [msgRow $msg1 2] msg2 [msgRow $msg2 6]]
     set hiTables [list bscr $bm(scr) bcol $bm(col) lit $B(lit) litc $B(litCol) \
         skytab $B(skyTab) overpat $B(overPat) stages $stageCols]
@@ -439,7 +440,11 @@ switch -- [lindex $argv 0] {
         set g2 [string map $map $game]
         if {$g2 eq $game} { error "no loop of play to time" }
         set g2 [string map [list "proc showScore \{\} \{\n" "proc showScore \{\} \{\n    return\n"] $g2]
-        # The text of the title does not fit with the meter.
+        # The tune of the end and the text of the title do not fit with
+        # the meter.
+        set a [string first "proc tune \{up\} \{\n" $g2]
+        set b [string first "\n\}\n" $g2 $a]
+        set g2 [string replace $g2 $a [expr {$b + 2}] "proc tune \{up\} \{\}\n"]
         set g2 [string map {"Night falls on a hill town, and you" "" "carry the last flame. Light each lamp" "" "of a street before the night comes." ""} $g2]
         set prg [ztcl::c64::build $g2 -board c64]
         set f [open $out wb]

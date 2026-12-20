@@ -106,7 +106,6 @@ set jobK 0
 set msg 0
 set ready 0
 set busy 0
-set barT 0
 set dk 0
 set cqR 0
 set cqC 0
@@ -157,6 +156,13 @@ set onF 0
 set lampI 0
 set by1 0
 set glowOn 0
+# The address in the color RAM of the light of lamp j on the water, or 0.
+ztcl::board::array refl 3
+for {set j 0} {$j < 3} {incr j} { set refl($j) 0 }
+# The background of the water in the raster table of @gametbl@ and of
+# @stagetbl@.
+set wG 832
+set wS 832
 set glowMsb 0
 
 ztcl::board::array lit 64
@@ -386,11 +392,10 @@ proc bandsTo {tb q dim} {
         incr s
         incr line 8
     }
-    poke [expr {$t - 3}] 250
-    poke [expr {$t - 2}] 2
-    poke [expr {$t - 1}] 0
-    poke $t 1
-    poke [expr {$t + 1}] 0
+    # The background of the water in rows 23 and 24 (line 235), which
+    # show changes for the glints between the waves, then line 250.
+    copy [expr {$t - 3}] @tblend@ 9
+    if {$tb == @gametbl@} { set ::wG $t } else { set ::wS $t }
 }
 
 # The colors of a stage of the night on the cells of the sky of row r:
@@ -471,7 +476,7 @@ proc hull {} {
 # and twice as high, behind the roofs and the stone. Each lamp of the
 # street has its own sprite.
 proc halo {k} {
-    global lampS glowOn glowMsb
+    global lampS glowOn glowMsb refl
     set j [expr {$k - $lampS / 4}]
     if {$j > 2} { return }
     set x [expr {8 * [colOf [peekw [expr {@Llamp@ + 4 * $k}]]] + 4}]
@@ -481,6 +486,10 @@ proc halo {k} {
     poke [expr {-12277 + 2 * $j}] $y
     if {$x > 255} { set glowMsb [expr {$glowMsb | $bit}] }
     set glowOn [expr {$glowOn | $bit}]
+    # A lamp over the water: its light on the water in rows 23 and 24.
+    set c [expr {$x / 8}]
+    set v [peek [expr {-15464 + $c}]]
+    if {$v == @water@ || $v == @water@ + 1} { set refl($j) [expr {-9320 + $c}] }
     hull
 }
 
@@ -780,12 +789,13 @@ proc parts {s} {
 # The codes of the street, then the bitmap of rows 3 to 24, then the
 # tiles over the backdrop.
 proc drawStreet {} {
-    global scene nboat stage glowOn glowMsb roofX farX dark
+    global scene nboat stage glowOn glowMsb roofX farX dark refl
     fadeOut
     set roofX [expr {(20 * $scene) % 48}]
     set farX [expr {(8 * $scene) & 31}]
     skyNow [expr {min(5, $dark / 1000)}]
     set glowOn 0
+    for {set j 0} {$j < 3} {incr j} { set refl($j) 0 }
     set glowMsb 0
     parts $scene
     backdrop $scene
@@ -865,28 +875,8 @@ proc night {} {
 }
 
 proc nightBar {} {
-    global dark bar barT
-    # n = (6000 - dark) / 50, and the dark is in barT - 50 to barT - 1.
-    # The bar moves at most 8 steps, one cell, in each call, with no
-    # divide.
-    if {$bar < 0} {
-        set n [expr {(6000 - $dark) / 50}]
-        set barT [expr {6001 - 50 * $n}]
-    } else {
-        if {$dark < $barT && $dark >= $barT - 50} { return }
-        set n $bar
-        set k 8
-        while {$k > 0 && $n > 0 && $dark >= $barT} {
-            incr n -1
-            incr barT 50
-            incr k -1
-        }
-        while {$k > 0 && $dark < $barT - 50} {
-            incr n
-            incr barT -50
-            incr k -1
-        }
-    }
+    global dark bar
+    set n [expr {(6000 - $dark) / 50}]
     if {$n == $bar} { return }
     # The cells from the old end of the bar to the new: a poke of the
     # character, at row 1 from column 25. A new color is a fill of the
@@ -1326,6 +1316,7 @@ proc step {} {
 # goes to the next of its 3 frames every 4 frames.
 proc show {} {
     global hx hy vx boatX nboat frames face ground glowMsb by0 by1 flick
+    global gt wG wS refl
     global f m x y
     set x [expr {$hx / 32 + 12}]
     set y [expr {($hy + 149) / 32 + 74}]
@@ -1345,6 +1336,17 @@ proc show {} {
         poke -14343 [expr {80 + $flick}]
         # The flame goes to gold in one frame of three.
         poke 53288 [expr {$flick == 1 ? 7 : 8}]
+        # The glints of the water: the background of the water rows
+        # goes from blue to light blue and cyan. Under a lit lamp, the
+        # light on the water flickers with the flame.
+        poke [expr {$gt == @gametbl@ ? $wG : $wS}] [expr {$flick == 0 ? 6 : ($flick == 1 ? 14 : 3)}]
+        for {set j 0} {$j < 3} {incr j} {
+            set a $refl($j)
+            if {$a} {
+                fill $a 2 [expr {$flick == 1 ? 1 : 7}]
+                fill [expr {$a + 40}] 2 [expr {$flick == 2 ? 1 : 7}]
+            }
+        }
     }
     poke 53248 $x
     poke 53249 $y
