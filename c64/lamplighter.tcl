@@ -156,16 +156,19 @@ set onF 0
 set lampI 0
 set by1 0
 set glowOn 0
-# The address in the color RAM of the light of lamp j on the water, or 0.
-ztcl::board::array refl 3
-for {set j 0} {$j < 3} {incr j} { set refl($j) 0 }
+
 # The background of the water in the raster table of @gametbl@ and of
 # @stagetbl@.
 set wG 832
+# The frames left of the flash of a new halo, and its sprite.
+set flashT 0
+set flashJ 0
 set wS 832
 set glowMsb 0
 
 ztcl::board::array lit 64
+# The address in the color RAM of the light of lamp j on the water, or 0.
+ztcl::board::array refl 3
 ztcl::board::array crumb 32
 # The boats of the street: the phase in 1/16384 of a swing, the step of
 # the phase in a frame, the x0 of now, and the offset for each of 64
@@ -476,7 +479,7 @@ proc hull {} {
 # and twice as high, behind the roofs and the stone. Each lamp of the
 # street has its own sprite.
 proc halo {k} {
-    global lampS glowOn glowMsb refl
+    global lampS glowOn glowMsb refl flashT flashJ
     set j [expr {$k - $lampS / 4}]
     if {$j > 2} { return }
     set x [expr {8 * [colOf [peekw [expr {@Llamp@ + 4 * $k}]]] + 4}]
@@ -486,6 +489,8 @@ proc halo {k} {
     poke [expr {-12277 + 2 * $j}] $y
     if {$x > 255} { set glowMsb [expr {$glowMsb | $bit}] }
     set glowOn [expr {$glowOn | $bit}]
+    set flashT 6
+    set flashJ $j
     # A lamp over the water: its light on the water in rows 23 and 24.
     set c [expr {$x / 8}]
     set v [peek [expr {-15464 + $c}]]
@@ -1316,7 +1321,7 @@ proc step {} {
 # goes to the next of its 3 frames every 4 frames.
 proc show {} {
     global hx hy vx boatX nboat frames face ground glowMsb by0 by1 flick
-    global gt wG wS refl
+    global flashT flashJ
     global f m x y
     set x [expr {$hx / 32 + 12}]
     set y [expr {($hy + 149) / 32 + 74}]
@@ -1328,25 +1333,19 @@ proc show {} {
         set f [expr {$frames & 4 ? 0 : 1 + (($frames >> 3) & 1)}]
     }
     if {!$ground} { set f 3 }
+    # A new halo flashes white for 6 frames, then goes to gold.
+    if {$flashT > 0} {
+        incr flashT -1
+        poke [expr {-12244 + $flashJ}] [expr {$flashT > 0 ? 1 : 7}]
+    }
     poke -14340 [expr {$face + $f}]
     poke -14344 [expr {$face + 8 + $f}]
     if {($frames & 3) == 0} {
         incr flick
         if {$flick > 2} { set flick 0 }
         poke -14343 [expr {80 + $flick}]
-        # The flame goes to gold in one frame of three.
-        poke 53288 [expr {$flick == 1 ? 7 : 8}]
-        # The glints of the water: the background of the water rows
-        # goes from blue to light blue and cyan. Under a lit lamp, the
-        # light on the water flickers with the flame.
-        poke [expr {$gt == @gametbl@ ? $wG : $wS}] [expr {$flick == 0 ? 6 : ($flick == 1 ? 14 : 3)}]
-        for {set j 0} {$j < 3} {incr j} {
-            set a $refl($j)
-            if {$a} {
-                fill $a 2 [expr {$flick == 1 ? 1 : 7}]
-                fill [expr {$a + 40}] 2 [expr {$flick == 2 ? 1 : 7}]
-            }
-        }
+        # The flame goes from orange to gold and light red.
+        poke 53288 [expr {$flick == 1 ? 7 : ($flick == 2 ? 10 : 8)}]
     }
     poke 53248 $x
     poke 53249 $y
@@ -1370,6 +1369,27 @@ proc show {} {
         }
     }
     poke 53264 $m
+}
+
+# The effects that wait for spare time, at the end of a frame, in each
+# fourth frame. The governor: only when the raster is above line 180 or
+# below line 250, so that the frame ends in time. The glints of the
+# water: the background of the water rows goes from blue to light blue
+# and cyan. Under a lit lamp, the light on the water flickers with the
+# flame.
+proc fx {} {
+    global frames flick gt wG wS refl
+    if {$frames & 3} { return }
+    set e [expr {[peek 53266] | (([peek 53265] & 128) << 1)}]
+    if {$e > 180 && $e < 250} { return }
+    poke [expr {$gt == @gametbl@ ? $wG : $wS}] [expr {$flick == 0 ? 6 : ($flick == 1 ? 14 : 3)}]
+    for {set j 0} {$j < 3} {incr j} {
+        set a $refl($j)
+        if {$a} {
+            fill $a 2 [expr {$flick == 1 ? 1 : 7}]
+            fill [expr {$a + 40}] 2 [expr {$flick == 2 ? 1 : 7}]
+        }
+    }
 }
 
 # The hat of the hero on its background.
@@ -1482,6 +1502,7 @@ proc play {n} {
             rim
         }
         soundTick
+        fx
         if {$msgT > 0} {
             incr msgT -1
             if {$msgT == 0} { clearRows 2 2 }

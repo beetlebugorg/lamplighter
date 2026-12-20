@@ -133,6 +133,14 @@ A lit lamp brightens the stone and the water near it, in yellow near the lamp an
 - Prior art: color writes from a table, spread over frames.
 - In the bitmap, the step of light of a cell comes from a read of its color RAM through a table: a cell only gets brighter.
 
+### Glints on the water and the light of the lamps on it
+
+The raster table has an entry at line 235 for the background of the water rows. The gaps between the waves show that color, and in each fourth frame it goes from blue to light blue and cyan, so the water twinkles. Under a lamp that has a halo, 2 cells of the water flicker between yellow and white with the flame. A new halo flashes white for 6 frames, then goes to gold, and the flame goes from orange to gold and light red.
+
+- Cost: 1 raster interrupt in each frame, about 165 cycles, and about 400 cycles in each fourth frame.
+- The governor: the glints and the light on the water go at the end of a frame, and only when the raster is above line 180 or below line 250. A late frame skips them.
+- Pictures: `shots/r6-sheet.png`.
+
 ### The hero
 
 The hero has the shapes of the main game at 2/3 of its size: the cloak 10 pixels wide, the face 6 pixels wide, the flat hat of the first C64 version, and the pole with the lean of the main game. Each shape has its middle at pixel 13 of the sprite, so the mirror for the left has no shift. The hero is 2 sprites: a multicolor body (sprite 4) and a hires pole (sprite 0) in front of it. Each part has the solid color of the VIC-II that is nearest to the color of the main game in CIELAB:
@@ -187,6 +195,8 @@ Each try, with its result. A try stays only with a gain that is real and stable.
 | The sprites in the RAM under the KERNAL, to free 1 KB at $C400 | Replaced: the sprites load in free places below $D000, and the start copies them to the RAM under the I/O at $D000, with the I/O off for the copy. This freed about 1,100 bytes. |
 | A hero of 3 sprites: a multicolor body and 2 hires checkers | Dropped: nearer colors, but the owner found the dither too much. |
 | A dither in the sky, the ridges, and the halo | Dropped: the bands of solid color look cleaner. |
+| Moths, sparks as sprites, fog bands | Not done: the 8 sprites are in use on the street lines, and the code space has no room. The halo flash and the flame colors take the place of sparks. |
+| The effects in the frame of the move of the hero | Replaced: they made the worst frame of level 3 on NTSC 65 units. At the end of the frame, with the governor: 57. |
 | Two steps in each fifth frame on PAL, always | Replaced: the second step goes in the next frame when the first step ends more than 100 lines after line 250. |
 | The bar of the light with a divide in each call | Replaced: the bar moves one step with a compare, and at most one cell in a call. A step went from 2,340 to 1,550 cycles. |
 | A loop of the bands with local variables | Dropped: 5,700 cycles for 11 bands. A table for each stage replaced it. |

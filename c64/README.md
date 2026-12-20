@@ -21,10 +21,10 @@ Night falls on a hill town, and you carry the last flame. Light each lamp of a s
 - The sky is a ramp of colors for each stage of the night, in clean bands of solid color. The stars come out as the night falls.
 - Bricks and cobbles 2 cells wide, in blue moonlight, and red, orange, and yellow near a lamp.
 - A backdrop in two layers: a purple far ridge with a rim of light and a blue near ridge, and a town of black houses with gold windows on the foot of the near ridge. Each street shows the layers at its own place, and the hills move less than the roofs from one street to the next.
-- The water moves and has glints, and the flame flickers.
+- The water has glints that twinkle, and the light of a lamp flickers on the water under it. The flame flickers in 3 colors, and a new halo flashes white.
 - The hero has the shapes of the main game: a cloak, a face, a flat black hat, and a pole, in a multicolor sprite and a hires sprite. It has a frame to stand, 2 frames of a walk, and a frame of a jump, to the left and to the right.
 - A lit lamp has a halo sprite behind it. Its light falls on the stone and the water near it, in yellow near the lamp and in red at the edge, and spreads over some frames.
-- The title has a logo in the bitmap, from white through gold and orange to brown, with a dither between the steps and a shadow, the town at dusk, and a line of text that moves one pixel at a time with the fine scroll of the VIC-II.
+- The title has the hills and the town at dusk, and a logo in the bitmap, from white through gold and orange to brown, with a dither between the steps and a shadow, the town at dusk, and a line of text that moves one pixel at a time with the fine scroll of the VIC-II.
 - The screen fades to black and back between the streets and the levels.
 
 ## Controls

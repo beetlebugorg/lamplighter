@@ -249,6 +249,7 @@ proc graphics {} {
             set moved($name) 1
         }
     }
+    set at0 $at
     set total 0
     foreach {name bytes} $tables { if {![info exists moved($name)]} { incr total [llength $bytes] } }
     set at [expr {0xc000 - $total}]
@@ -257,7 +258,7 @@ proc graphics {} {
         set addr($name) $at
         incr at [llength $bytes]
     }
-    puts stderr "tables: $total bytes from [format %04x [expr {0xc000 - $total}]]"
+    puts stderr "tables: $total bytes from [format %04x [expr {0xc000 - $total}]], hi to [format %04x $at0]"
     set out ""
     foreach {name bytes} [concat [list vscreen $fontB sprites [lrange $spr 0 959] sprites2 [lrange $spr 960 1151] sprites3 [lrange $spr 1152 end] rank $B(rank) fade $darker] $hiTables $tables] {
         append out "ztcl::board::data $addr($name) {$bytes}\n"
@@ -375,15 +376,17 @@ proc script {tst frames {demo 0} {start 0} {dark 0} {street 0} {lit 0}} {
     set levelData [flat]
     lassign [graphics] gfx map
     set data "# The data of build.tcl.\nset tst $tst\nset demo $demo\nset tframe $frames\nset start $start\nset startDark $dark\nset shotStreet $street\nset shotLit $lit\n"
-    append data "set sinTable {[sines]}\n"
-    append data $levelData
-    append data $gfx
+    set lists "set sinTable {[sines]}\n$levelData$gfx"
     set game [string map $map $game]
     if {[regexp {@[a-zA-Z0-9]+@} $game m]} { error "no code for $m" }
-    # The data goes after the import, at the top of the game.
+    # The numbers go after the import, at the top of the game, and the
+    # lists after the numbers of the game: the compiler puts a number of
+    # the first run of numbers in the image, with no code.
     set at [string first "namespace import ztcl::board::*\n" $game]
     set n [string length "namespace import ztcl::board::*\n"]
-    return [string range $game 0 [expr {$at + $n - 1}]]$data[string range $game [expr {$at + $n}] end]
+    set game [string range $game 0 [expr {$at + $n - 1}]]$data[string range $game [expr {$at + $n}] end]
+    set at [string first "\nztcl::board::array" $game]
+    return [string range $game 0 $at]$lists[string range $game [expr {$at + 1}] end]
 }
 
 set out [file join $root build lamplighter.prg]
