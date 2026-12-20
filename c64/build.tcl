@@ -210,9 +210,9 @@ set darker {0 15 9 14 6 4 0 15 9 0 2 0 11 5 6 12}
 # of the stone and $D023 its edge, the same on each row, so a tile has
 # 3 tones and the sky: the light (the color of the cell), the shadow,
 # and the edge.
-proc gameTable {} {
+proc gameTable {{q 0}} {
     global stageColors
-    set c [lindex $stageColors 0]
+    set c [lindex $stageColors $q]
     set out [list 30 0x21 0xd0 0 30 0x22 0xd0 11 30 0x23 0xd0 0]
     for {set k 0} {$k < 10} {incr k} {
         lappend out [expr {51 + 8 * (2 + 2 * $k)}] 0x21 0xd0 [lindex $c $k]
@@ -246,6 +246,18 @@ proc titleTable {} {
     lappend out 234 0x16 0xd0 16 243 0x16 0xd0 24 250 2 0 1 0
     return $out
 }
+
+# A message as the 40 screen codes of row 2: col spaces, the text, and
+# spaces to the end.
+proc msgRow {text col} {
+    set row [string repeat " " $col]$text
+    append row [string repeat " " [expr {40 - [string length $row]}]]
+    return [lrange [screenCodes $row] 0 39]
+}
+
+# The messages of a street, in row 2.
+set msg1 "The gate is open. Walk to the right."
+set msg2 "The water put out the flame."
 
 # The text that moves in row 23 of the title, as screen codes that end
 # with a 0.
@@ -288,7 +300,7 @@ proc signed {a} { expr {$a > 32767 ? $a - 65536 : $a} }
 # The ztcl::board::data commands of the graphics, and the map of the
 # names of the codes for the script: @name@ in lamplighter.tcl.
 proc graphics {} {
-    global addr C chars far near tiles hero flames farW nearW stageColors darker stars scrollText boatWidths levelTables
+    global msg1 msg2 addr C chars far near tiles hero flames farW nearW stageColors darker stars scrollText boatWidths levelTables
     charset
     set far [layer [cut [farPicture]] $farW 12 14]
     set near [layer [cut [nearPicture]] $nearW 17 15]
@@ -310,7 +322,8 @@ proc graphics {} {
     foreach w $boatWidths { lappend hulls {*}[lrange [hullBytes $w] 0 11] }
     set tables [list {*}$levelTables far $far near $near logo $logoBytes waves $water hulls $hulls \
         stages [concat {*}$stageColors] fade $darker stars $stars scroll [screenCodes $scrollText] \
-        gametbl [gameTable] titletbl [titleTable] pool [poolTable]]
+        gametbl [gameTable] stagetbl [concat {*}[lmap q {0 1 2 3 4 5} { gameTable $q }]] titletbl [titleTable] pool [poolTable] \
+        msg1 [msgRow $msg1 2] msg2 [msgRow $msg2 6]]
     # The tables end at $C000.
     set total 0
     foreach {name bytes} $tables { incr total [llength $bytes] }
@@ -331,7 +344,8 @@ proc graphics {} {
     foreach name [array names addr] { lappend map @$name@ [signed $addr($name)] }
     # The value of the fine scroll of row 23 in the table of the title.
     lappend map @scrollv@ [signed [expr {$addr(titletbl) + [llength [titleTable]] - 10}]]
-    lappend map @nstars@ [expr {[llength $stars] / 3}] @farW@ $farW @nearW@ $nearW
+    lappend map @gtsize@ [llength [gameTable]]
+    lappend map @nstars@ [expr {[llength $stars] / 3}] @starsEnd@ [signed [expr {$addr(stars) + [llength $stars]}]] @farW@ $farW @nearW@ $nearW
     return [list $out $map]
 }
 
