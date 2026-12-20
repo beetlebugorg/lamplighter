@@ -121,16 +121,14 @@ proc gameTable {{q 0}} {
 proc blankTable {} { list 250 2 0 1 0 }
 
 # The raster table of the title: text in rows 0 to 2, the logo in the
-# bitmap in rows 3 to 6, text in rows 7 to 16 on bands of the dusk, the
-# town and the cobbles in the bitmap in rows 17 to 22, then text again:
-# row 23 moves with the fine scroll of $D016.
+# bitmap in rows 3 to 6, text in rows 7 to 11 on bands of the dusk, the
+# hills, the town, and the cobbles in the bitmap in rows 12 to 22, then
+# text again: row 23 moves with the fine scroll of $D016.
 proc titleTable {} {
     set out [list 30 0x11 0xd0 0x1b 30 0x21 0xd0 0]
-    lappend out 75 0x11 0xd0 0x3b 107 0x11 0xd0 0x1b
-    foreach {line color} {115 6 131 6 147 4 163 4 179 10} {
-        lappend out $line 0x21 0xd0 $color
-    }
-    lappend out 187 0x11 0xd0 0x3b 195 0x21 0xd0 10 211 0x21 0xd0 8 227 0x21 0xd0 0
+    lappend out 75 0x11 0xd0 0x3b 107 0x11 0xd0 0x1b 107 0x21 0xd0 6
+    lappend out 131 0x21 0xd0 4 147 0x11 0xd0 0x3b 147 0x21 0xd0 10
+    lappend out 179 0x21 0xd0 6
     lappend out 235 0x11 0xd0 0x1b 235 0x16 0xd0 16 243 0x16 0xd0 24 250 2 0 1 0
     return $out
 }

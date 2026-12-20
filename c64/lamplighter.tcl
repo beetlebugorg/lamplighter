@@ -1524,20 +1524,22 @@ proc title {} {
     skyNow 0
     clearRows 0 24
     logoRows
-    at 9 2 1
+    at 7 2 1
     puts -nonewline "Night falls on a hill town, and you"
-    at 10 2 1
+    at 8 2 1
     puts -nonewline "carry the last flame. Light each lamp"
-    at 11 2 1
+    at 9 2 1
     puts -nonewline "of a street before the night comes."
-    at 13 7 7
+    at 11 10 7
     puts -nonewline "Press fire to start"
+    # The hills in rows 12 to 16, and the town in rows 17 to 21.
     for {set r 0} {$r < 5} {incr r} {
+        layerRow [expr {-15904 + 40 * $r}] [expr {@far@ + @farW@ * $r}] @farW@ 0
         layerRow [expr {-15704 + 40 * $r}] [expr {@near@ + @nearW@ * $r}] @nearW@ 0
     }
     fill -15504 40 @cobble@
     for {set i 1} {$i < 40} {incr i 2} { poke [expr {-15504 + $i}] @cobble2@ }
-    blitRows 17 22
+    blitRows 12 22
     fill -9320 40 7
     at 24 2 3
     puts -nonewline "Lamplighter (C) 2026 Jeremy Collins"
