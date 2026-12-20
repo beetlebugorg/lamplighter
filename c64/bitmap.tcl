@@ -431,7 +431,8 @@ proc bmBuild {} {
     set B(sky) $bm(n)
     for {set r 3} {$r < 23} {incr r} { bmNew [skyRows $r] 0 0 0 }
     set B(star) $bm(n)
-    for {set r 3} {$r < 23} {incr r} { bmNew [starRows $r [expr {$r % 4}] [expr {(3 * $r) % 8}]] 0 0 0 }
+    # The stars are in rows 3 to 10 (starList of build.tcl).
+    for {set r 3} {$r < 11} {incr r} { bmNew [starRows $r [expr {$r % 4}] [expr {(3 * $r) % 8}]] 0 0 0 }
     set B(sky1) $bm(n)
     set B(empty) [bmNew {.... .... .... .... .... .... .... ....} 0 0 0]
     # The backdrop.

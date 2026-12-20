@@ -80,6 +80,8 @@ set chimeT 0
 # The next cell of the gate to draw in a job.
 set gateN 0
 set opc 0
+set ov 0
+set oc 0
 # The frames to the next step of the music, and the offset of the step.
 set mT 1
 set mP 0
@@ -229,14 +231,22 @@ proc cell {row col ch} {
     blitCell $i
 }
 
+# The offset in vmap (build.tcl) of the band of cell i: the street from
+# row 22, the town from row 17, else high: the sky and the hills.
+proc vband {i} {
+    if {$i >= 880} { return @vS@ }
+    if {$i >= 680} { return 0 }
+    return @vH@
+}
+
 # Draws cell i from its code: the character to the screen and its
-# color to the color RAM. A tile in rows 22 to 24 has the character of
-# the street band. A star shows from stage 2 of the night.
+# color to the color RAM. A tile has the character of its band (vmap
+# of build.tcl). A star shows from stage 2 of the night.
 proc blitCell {i} {
     global starOn
     set k [peek [expr {-16384 + $i}]]
     if {$k >= @over@} {
-        if {$i >= 880} { incr k @tshift@ }
+        set k [peek [expr {@vmapB@ + [vband $i] + $k}]]
     } elseif {$k >= @star@ && $k < @sky1@ && !$starOn} {
         incr k [expr {@sky@ - @star@}]
     }
@@ -269,11 +279,12 @@ proc over {r c ch} {
 # to 3, h 1 makes rows 4 to 7 and puts it on the screen. A job of the
 # gate does one half in a frame.
 proc overHalf {r c ch h} {
-    global rowAt oi ou ob op oq oe poolN opc
+    global rowAt oi ou ob op oq oe poolN opc ov oc
     if {$h == 0} {
         set oi [expr {[lindex $rowAt $r] + $c}]
         set ou [peek [expr {-16384 + $oi}]]
-        if {$ou >= @over@ && $oi >= 880} { incr ou @tshift@ }
+        set ov [vband $oi]
+        if {$ou >= @over@} { set ou [peek [expr {@vmapB@ + $ov + $ou}]] }
         if {$poolN >= 256 - @pool0@} {
             poke [expr {-16384 + $oi}] $ch
             blitCell $oi
@@ -284,7 +295,9 @@ proc overHalf {r c ch h} {
         incr poolN
         set ou [expr {@chars@ + 8 * $ou}]
         set ob [expr {-6144 + 8 * $opc}]
-        set op [expr {@chars@ + 8 * $ch}]
+        set op [peek [expr {@vmapB@ + $ov + $ch}]]
+        set oc [peek [expr {@ccol@ + $op}]]
+        set op [expr {@chars@ + 8 * $op}]
         set oq [expr {@overB@ + 8 * $ch}]
     } elseif {$oe == 0} {
         return
@@ -299,8 +312,8 @@ proc overHalf {r c ch h} {
     }
     if {$h} {
         poke [expr {-15360 + $oi}] $opc
-        # A post has its own color when its character uses the color RAM.
-        if {@postc@ && $ch == @post@} { poke [expr {-10240 + $oi}] @postc@ }
+        # A post is the color RAM.
+        if {$ch == @post@} { poke [expr {-10240 + $oi}] $oc }
         poke [expr {-16384 + $oi}] $ch
     }
 }
@@ -408,7 +421,7 @@ proc bands {q dim} { bandsTo @gametbl@ $q $dim }
 # build.tcl writes the table of each stage, so a change of the stage is
 # one copy. A fade makes each color of the table darker in place.
 proc bandsTo {tb q dim} {
-    copy $tb [expr {@stgtabs@ + @stgL@ * $q}] @stgL@
+    copy [expr {$tb + 4}] [expr {@stgtabs@ + (@stgL@ - 4) * $q}] [expr {@stgL@ - 4}]
     set t [expr {$tb + [peek [expr {@wofs@ + $q}]]}]
     if {$tb == @gametbl@} { set ::wG $t } else { set ::wS $t }
     if {$dim} {

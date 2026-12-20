@@ -8,7 +8,6 @@
 #   ztcl --allow file,channels,package --tclsh c64/build.tcl -check ?FRAMES? ?LEVEL?
 #   ztcl --allow file,channels,package --tclsh c64/build.tcl -script FILE
 #   ztcl --allow file,channels,package --tclsh c64/build.tcl -demo ?LEVEL? ?DARK?
-#   ztcl --allow file,channels,package --tclsh c64/build.tcl -skymap
 #
 # With no option the build writes build/lamplighter.prg. -check runs the
 # game in the simulator of ztcl::c64 with a fixed input: the hero runs to
@@ -111,8 +110,13 @@ proc gameTable {{q 0}} {
     # characters of the street at $E800 from line 75, and the shared
     # colors of chars.tcl. The water starts with row 22 (line 227): the
     # glints change its background. Line 250 starts a frame.
-    set out [list 30 0x11 0xd0 0x1b 30 0x18 0xd0 0x18 30 0x21 0xd0 0 75 0x18 0xd0 0x1a]
-    lappend out {*}[chTable $q] 250 2 0 1 0
+    set out [list 75 0x18 0xd0 0x1a]
+    lassign [chTable $q] main end
+    lappend out {*}$main
+    # Line 250 is in the border: it sets the text of rows 0 to 2 for the
+    # next frame, with no interrupt of its own at line 30, and the shared
+    # colors of row 3.
+    lappend out 250 0x11 0xd0 0x1b 250 0x18 0xd0 0x18 250 0x21 0xd0 0 {*}$end 250 2 0 1 0
     return $out
 }
 
@@ -267,20 +271,24 @@ proc graphics {} {
         set i 0
         # The value of the last write of the background: the water.
         set w 0
-        foreach {l a b v} $t { if {$a == 0x21} { set w [expr {$i + 3}] }; incr i 4 }
+        foreach {l a b v} $t { if {$a == 0x21 && $l < 250} { set w [expr {$i + 3}] }; incr i 4 }
         lappend wofs $w
         lappend stgTabs {*}$t {*}[lrepeat [expr {$stgL - [llength $t]}] 0]
     }
+    # The tables of the stages keep all but the 4 bytes of line 75, which
+    # are the same in each: bandsTo copies the rest after them.
+    set stgOut {}
+    foreach q {0 1 2 3 4 5} { lappend stgOut {*}[lrange $stgTabs [expr {$stgL * $q + 4}] [expr {$stgL * ($q + 1) - 1}]] }
     set tables [list {*}$levelTables far $far near $near logo $logo hulls $hulls \
         stars $stars scroll [screenCodes $scrollText] \
         chars $CH(chars) {*}$logoTabs \
         gametbl [lrange $stgTabs 0 $stgL-1] stagetbl [lrange $stgTabs 0 $stgL-1] \
         titletbl [titleTable] blanktbl [blankTable] pool [bmPool] \
-        stgtabs $stgTabs \
+        stgtabs $stgOut \
         sin [lmap v [sines] { expr {$v + 64}}] names $::nameTab nameoff $::nameOff \
         music [musicBytes] mflo [musicFreqs 0] mfhi [musicFreqs 1] \
         msg1 [msgRow $msg1 2] msg2 [msgRow $msg2 6]]
-    set hiTables [list ccol $CH(ccol) litc $B(litCol) \
+    set hiTables [list ccol $CH(ccol) litc $B(litCol) vmap $CH(vmap) \
         overpat $B(overPat) wofs $wofs]
     # The tables end at $C000.
     # Small tables at $C880, after the sprites that load at $C800, and in
@@ -335,14 +343,12 @@ proc graphics {} {
     # The value of the fine scroll of row 23 in the table of the title.
     lappend map @scrollv@ [signed [expr {$addr(titletbl) + [llength [titleTable]] - 10}]]
     lappend map @gtsize@ [llength [gameTable]]
-    lappend map @tshift@ [expr {$CH(street) - $B(over)}] @pool0@ $CH(pool) @stgL@ $stgL
+    lappend map @pool0@ $CH(pool) @stgL@ $stgL
+    # The character of tile k in the town is at vmapB + k in vmap, then
+    # the street and high, n bytes apart.
+    set n [expr {$bm(n) - $B(over)}]
+    lappend map @vmapB@ [signed [expr {$addr(vmap) - $B(over)}]] @vS@ $n @vH@ [expr {2 * $n}]
     lappend map @nchars@ [expr {[llength $CH(chars)]}]
-    # The color RAM of a post: its own when its character uses the color
-    # RAM, else 0 for the color of the cell under it.
-    set pc [lrange $CH(chars) [expr {8 * $C(post)}] [expr {8 * $C(post) + 7}]]
-    set uses 0
-    foreach byte $pc { for {set i 0} {$i < 8} {incr i 2} { if {(($byte >> $i) & 3) == 3} { set uses 1 } } }
-    lappend map @postc@ [expr {$uses ? [lindex $CH(ccol) $C(post)] : 0}]
     lappend map @nlevels@ $::nLevels
     lappend map @nstars@ [expr {[llength $stars] / 3}] @starsEnd@ [signed [expr {$addr(stars) + [llength $stars]}]] @farW@ $farW @nearW@ $nearW
     return [list $out $map]
@@ -460,14 +466,6 @@ switch -- [lindex $argv 0] {
         puts [dict get $r out]
         puts "status [dict get $r status], [dict get $r cycles] cycles"
         exit [expr {[dict get $r status] ne "done" || ($start == 0 && ![string match "*level 1 lit*" [dict get $r out]])}]
-    }
-    -skymap {
-        # -skymap: searches the map of the registers of the sky
-        # (chars.tcl) and prints it.
-        set chSearchOn 1
-        bmBuild
-        chBuild
-        exit
     }
     -script {
         # -script FILE ?LEVEL?: the script of the game, or of the demo

@@ -6,34 +6,45 @@
 # band has its own greys, blues, and oranges from the 16 colors.
 #
 # build.tcl sources this file after bitmap.tcl. The codes of bitmap.tcl
-# stay the codes of the cells: a code is the character of its number.
-# The tiles, the lamps, and the tiles over the backdrop have a second
-# character for the band of the street, after the last code. The free
-# characters after those are the pool: the game composes a post or a
-# bar of the gate over the backdrop in a character of the pool.
+# stay the codes of the cells: a code of the sky or the backdrop is the
+# character of its number. A tile has a character for each band: the
+# table vmap gives the character of a tile in the town, in the street,
+# and high: in the sky and the hills, rows 3 to 16. The free characters after those are the
+# pool: the game composes a post or a bar of the gate over the backdrop
+# in a character of the pool.
+#
+# The VIC-II shows a sprite in front of the background and $D022, and
+# behind $D023 and the color RAM. The halo of a lamp is a sprite, so the
+# black of the houses, a post, and a lamp are in $D023 or the color RAM.
 #
 # The bands:
-# - The sky, rows 3 to 11: the background and the 2 shared colors are
-#   the 3 steps of the ramp of the row, for each stage of the night. A
-#   star is a pixel of the color RAM.
-# - The hills, rows 12 to 16, the town, rows 17 to 21, and the street,
-#   rows 22 to 24: 2 shared colors for each band, which the build fits
-#   to the codes of the band. The background of the hills is the sky.
+# - The sky, rows 3 to 11: the background and $D022 are the 2 colors of
+#   the dither of the row, so a sprite (a halo, the moth, the hero) is
+#   in front of the sky. Step i of the ramp of the stage is in $D022
+#   when i is even, else in the background: a step down the ramp is one
+#   write. A star is the color RAM: white. $D023 is mid grey for the
+#   tiles, as in the hills.
+# - The hills, rows 12 to 14: the sky as the background, light red in
+#   $D022, and mid grey for the tiles in $D023. Rows 15 and 16: blue as
+#   the background, and purple in the color RAM.
+# - The town, rows 17 to 21: blue, mid grey, and black. The windows are
+#   yellow and the roofs red in the color RAM.
+# - The street, rows 22 to 24: the water blue (the glints change it),
+#   dark grey, and mid grey. The top of the cobbles is white in the
+#   color RAM; the light of a lamp turns it red, then yellow.
 #
 # Copyright (c) 2026 Jeremy Collins
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# The bands of rows with fixed shared colors: name, first row, last row,
-# and the shared colors, or {} for the build to fit them. The hills
-# and the town share the light red in $D022: one write less. The VIC-II
-# shows a sprite in front of the background and of $D022, and behind
-# $D023 and the color RAM. The halo of a lamp is a sprite, so the black
-# of the houses is $D023, and the light red of the roofs is $D022. The
-# street has dark grey and mid grey: the cobbles, with a white top in
-# the color RAM that the light of a lamp turns red, then yellow.
-set chBands {hills 12 16 {10 4} town 17 21 {10 0} street 22 24 {11 12}}
-# The background of the town and the street: dark blue.
+# The shared colors of the town and the street, the grey of the tiles
+# in rows 3 to 16, and the background of the town.
+set chTown {12 0}
+set chStreet {11 12}
+set chHigh 12
 set chBg 6
+# The top of the water in the color RAM: light blue (14) is not one of
+# the 8 colors of the color RAM.
+set chWaterTop 3
 
 # The colors of a code that its pattern uses, with the count of pixels.
 proc codeColors {k} {
@@ -93,36 +104,20 @@ proc chFit {n bg s1 s2} {
     list $best $be
 }
 
-# The 2 shared colors with the least error over the codes ks, each
-# with weight w.
-proc chShared {ks bg} {
-    set ns {}
-    foreach {k w} $ks { lappend ns [codeColors $k] $w }
-    set best {0 0}
-    set be 1e18
-    for {set s1 0} {$s1 < 16} {incr s1} {
-        for {set s2 [expr {$s1 + 1}]} {$s2 < 16} {incr s2} {
-            set e 0
-            foreach {n w} $ns {
-                set e [expr {$e + $w * [lindex [chFit $n $bg $s1 $s2] 1]}]
-                if {$e >= $be} break
-            }
-            if {$e < $be} { set be $e; set best [list $s1 $s2] }
-        }
-    }
-    return $best
-}
-
-# The character of code k with the shared colors s1 and s2: its 8 bytes
-# and its color RAM, with bit 3 on for multicolor.
-proc chChar {k bg s1 s2} {
+# The character of code k with the background bg and the shared colors
+# s1 and s2 (-1: not for this code): its 8 bytes and its color RAM, with
+# bit 3 on for multicolor. c, when it is given, is the color RAM, and
+# the third color of the code ("c" of its pattern) goes there.
+proc chChar {k bg s1 s2 {c -1}} {
     global bm
     set n [codeColors $k]
-    set c [lindex [chFit $n $bg $s1 $s2] 0]
+    set own [expr {$c >= 0}]
+    if {!$own} { set c [lindex [chFit $n $bg $s1 $s2] 0] }
     set s [lindex $bm(scr) $k]
     set slots [list -1 [expr {$s >> 4}] [expr {$s & 15}] [lindex $bm(col) $k]]
     set map {0}
     foreach x [lrange $slots 1 end] { lappend map [lindex [chPick $x $bg $s1 $s2 $c] 0] }
+    if {$own} { lset map 3 3 }
     set out {}
     foreach byte [lrange $bm(pat) [expr {8 * $k}] [expr {8 * $k + 7}]] {
         set b 0
@@ -134,79 +129,81 @@ proc chChar {k bg s1 s2} {
     list $out [expr {$c | 8}]
 }
 
+# Adds a character to CH(chars) and CH(ccol), and gives its number.
+proc chAdd {bytes col} {
+    global CH
+    lappend CH(chars) {*}$bytes
+    lappend CH(ccol) $col
+    expr {[llength $CH(ccol)] - 1}
+}
+
 # Builds the characters: CH(chars) the bytes, CH(ccol) the color RAM of
-# each, CH(shared) the 2 shared colors of each band, and CH(street) the
-# number of the first character of the street band.
+# each, CH(vmap) the character of each tile in the town, the street,
+# and high, and CH(pool) the first character of the pool.
 proc chBuild {} {
-    global bm B C CH far near chBands chBg
-    # The codes of each band: the hills and the town from their
-    # pictures, and the tiles in the town and the street.
-    set tiles {}
-    for {set k $B(over)} {$k < $bm(n)} {incr k} { lappend tiles $k 4 }
-    set use(hills) {}
-    foreach k [lsort -unique $far] { lappend use(hills) $k 1 }
-    set use(town) $tiles
-    foreach k [lsort -unique $near] { lappend use(town) $k 1 }
-    set use(street) $tiles
-    foreach {name r0 r1 fixed} $chBands {
-        set CH(shared,$name) [expr {[llength $fixed] ? $fixed : [chShared $use($name) [expr {$name eq "hills" ? -1 : $chBg}]]}]
-        puts stderr "chars: $name rows $r0-$r1 shared $CH(shared,$name)"
-    }
+    global bm B C CH far chTown chStreet chHigh chBg
     set CH(chars) {}
     set CH(ccol) {}
     chSky
-    # The backdrop: the far codes in the hills, the others in the town.
-    set farSet [lsort -unique $far]
-    for {set k [expr {$B(sky1) + 1}]} {$k < $B(over)} {incr k} {
-        if {$k in $farSet} {
-            lassign $CH(shared,hills) s1 s2
-            lassign [chChar $k -1 $s1 $s2] bytes col
-        } else {
-            lassign $CH(shared,town) s1 s2
-            lassign [chChar $k $chBg $s1 $s2] bytes col
-        }
-        lappend CH(chars) {*}$bytes
-        lappend CH(ccol) $col
+    # The backdrop: the hills of rows 12 to 14 on the sky with light red
+    # in $D022, the hills of rows 15 and 16 on blue, and the town.
+    set n [expr {[llength $far] / $::farW}]
+    # The group of rows of each code of the hills: 0 for rows 12 to 14,
+    # 1 for rows 15 and 16, 2 for a code in both.
+    for {set i 0} {$i < [llength $far]} {incr i} {
+        set k [lindex $far $i]
+        set g [expr {$i / $::farW >= 3}]
+        set row($k) [expr {[info exists row($k)] && $row($k) != $g ? 2 : $g}]
     }
-    # The tiles in the town, then in the street.
-    foreach band {town street} {
-        if {$band eq "street"} { set CH(street) [llength $CH(ccol)] }
-        lassign $CH(shared,$band) s1 s2
+    for {set k [expr {$B(sky1) + 1}]} {$k < $B(over)} {incr k} {
+        if {![info exists row($k)]} {
+            lassign [chChar $k $chBg {*}$chTown] bytes col
+        } elseif {$row($k) == 0} {
+            lassign [chChar $k -1 10 -1] bytes col
+        } elseif {$row($k) == 1} {
+            lassign [chChar $k $chBg -1 -1] bytes col
+        } else {
+            # A code in both groups: only the color RAM.
+            lassign [chChar $k -1 -1 -1] bytes col
+        }
+        if {[chAdd $bytes $col] != $k} { error "chars: code $k" }
+    }
+    # The tiles. A post and a lamp stay in front of the halo: no $D022.
+    # A post is only the color RAM.
+    set front [list $C(post) $C(lamp) $C(lampOn)]
+    set high [list $C(post) $C(lamp) $C(lampOn) $C(ledge) $C(board)]
+    set CH(vmap) {}
+    foreach band {town street high} {
         for {set k $B(over)} {$k < $bm(n)} {incr k} {
-            # A post and a lamp stay in front of the halo: no $D022.
-            set f1 [expr {$k in [list $C(post) $C(lamp) $C(lampOn)] ? -1 : $s1}]
-            lassign [chChar $k $chBg $f1 $s2] bytes col
-            lappend CH(chars) {*}$bytes
-            lappend CH(ccol) $col
+            switch $band {
+                town { lassign $chTown s1 s2; set bg $chBg }
+                street { lassign $chStreet s1 s2; set bg $chBg }
+                high { set s1 -1; set s2 $chHigh; set bg -1 }
+            }
+            if {$band eq "high" && $k ni $high} {
+                lappend CH(vmap) [lindex $CH(vmap) [expr {$k - $B(over)}]]
+                continue
+            }
+            if {$k in $front} { set s1 -1 }
+            if {$k == $C(post)} { set s2 -1 }
+            set c -1
+            if {$k in [list $C(water) $C(water2)]} {
+                # The water: the blue background, its dark waves in
+                # $D022, and its light top in the color RAM, which the
+                # light of a lamp changes.
+                set s2 -1
+                set c $::chWaterTop
+            }
+            lassign [chChar $k $bg $s1 $s2 $c] bytes col
+            if {$band eq "town" && $k != [llength $CH(ccol)]} { error "chars: tile $k" }
+            lappend CH(vmap) [chAdd $bytes $col]
         }
     }
     # The color RAM of the steps of light of each tile: its own, then
-    # red, yellow, and white.
+    # red, yellow, and yellow.
     set B(litCol) {}
     for {set k $C(fg)} {$k < $bm(n)} {incr k} {
         lappend B(litCol) [lindex $CH(ccol) $k] 10 15 15
-    }
-    # The values that the characters of each row of the hills use.
-    for {set r 12} {$r <= 16} {incr r} {
-        set u {}
-        set i [expr {($r - 12) * $::farW}]
-        foreach k [lrange $far $i [expr {$i + $::farW - 1}]] {
-            foreach b [lrange $CH(chars) [expr {8 * $k}] [expr {8 * $k + 7}]] {
-                for {set j 0} {$j < 8} {incr j 2} { lappend u [expr {($b >> $j) & 3}] }
-            }
-        }
-        set CH(hillUse,$r) [lsort -unique $u]
-    }
-    if {$::chSearchOn} {
-        chSearch
-        # The sky again with the new map.
-        set rest [lrange $CH(chars) [expr {8 * ($B(sky1) + 1)}] end]
-        set restc [lrange $CH(ccol) [expr {$B(sky1) + 1}] end]
-        set CH(chars) {}
-        set CH(ccol) {}
-        chSky
-        lappend CH(chars) {*}$rest
-        lappend CH(ccol) {*}$restc
     }
     set CH(pool) [llength $CH(ccol)]
     if {$CH(pool) > 240} { error "chars: $CH(pool) characters, and the pool needs 16" }
@@ -214,27 +211,34 @@ proc chBuild {} {
 }
 
 # The characters of the sky, codes 0 to B(sky1), to CH(chars) and
-# CH(ccol).
+# CH(ccol). Step i of the ramp is in $D022 (1) when i is even, else in
+# the background (0). A star, "b", is the color RAM: white. From row 12
+# "." is the background.
 proc chSky {} {
     global B CH bm
-    # The sky: "." and "a" of row r take the registers of chMap. A star,
-    # "b", is the color RAM: white. From row 12 "." is the background.
     for {set k 0} {$k <= $B(sky1)} {incr k} {
-        set r [expr {$k < $B(sky1) ? 3 + ($k - $B(sky)) % 20 : 23}]
+        if {$k < $B(star)} {
+            set r [expr {3 + $k - $B(sky)}]
+        } elseif {$k < $B(sky1)} {
+            set r [expr {3 + $k - $B(star)}]
+        } else {
+            set r 23
+        }
         if {$r < 12} {
-            lassign [lindex $::chMap [expr {$r - 3}]] d a
-            set map [list $d $a 3 [expr {3 - $d - $a}]]
+            set s [skyK $r]
+            set map [list [expr {1 - $s % 2}] [expr {$s % 2}] 3 2]
         } else {
             set map {0 1 3 2}
         }
+        set bytes {}
         foreach byte [lrange $bm(pat) [expr {8 * $k}] [expr {8 * $k + 7}]] {
             set b 0
             for {set i 6} {$i >= 0} {incr i -2} {
                 set b [expr {($b << 2) | [lindex $map [expr {($byte >> $i) & 3}]]}]
             }
-            lappend CH(chars) $b
+            lappend bytes $b
         }
-        lappend CH(ccol) 9
+        chAdd $bytes 9
     }
 }
 
@@ -247,42 +251,29 @@ proc chSky {} {
 # row after the last row that shows the old color to the row that shows
 # the new one; the scheduler puts the writes on as few lines as it can.
 
-# The values of "." and "a" in the sky characters of rows 3 to 11:
-# registers 0, 1, or 2. chSearch found this map; `build.tcl -skymap`
-# runs the search again and prints the map. The search takes 2 minutes.
-set chMap {{0 2} {1 2} {2 1} {2 1} {1 2} {1 2} {2 1} {0 1} {1 0}}
-set chSearchOn 0
-
 # The need of rows 3 to 24 for stage q.
 proc chNeeds {q} {
-    global CH chMap
+    global chTown chStreet chHigh chBg
     set ramp [lindex $::skyRamps $q]
     set bands [skyBands $q]
-    lassign $CH(shared,hills) h1 h2
-    lassign $CH(shared,town) t1 t2
-    lassign $CH(shared,street) s1 s2
     set out {}
     for {set r 3} {$r <= 24} {incr r} {
         if {$r < 12} {
             set k [skyK $r]
             set px [join [skyRows $r] ""]
-            lassign [lindex $chMap [expr {$r - 3}]] d a
-            set row {- - -}
-            if {[string first . $px] >= 0} { lset row $d [lindex $ramp $k] }
-            if {[string first a $px] >= 0} { lset row $a [lindex $ramp [expr {$k + 1}]] }
+            set row [list - - $chHigh]
+            if {[string first . $px] >= 0} { lset row [expr {1 - $k % 2}] [lindex $ramp $k] }
+            if {[string first a $px] >= 0} { lset row [expr {$k % 2}] [lindex $ramp [expr {$k + 1}]] }
+        } elseif {$r <= 14} {
+            set row [list [lindex $bands [expr {$r - 3}]] 10 $chHigh]
         } elseif {$r <= 16} {
-            # A register that no character of the row of the hills uses
-            # is free.
-            set row {- - -}
-            foreach j {0 1 2} v [list [lindex $bands [expr {$r - 3}]] $h1 $h2] {
-                if {$j in $CH(hillUse,$r)} { lset row $j $v }
-            }
+            set row [list $chBg - $chHigh]
         } elseif {$r <= 21} {
-            set row [list $::chBg $t1 $t2]
+            set row [list $chBg {*}$chTown]
         } else {
             # The background of rows 22 to 24 is the water: the glints
             # change it, so it has a write of its own (16 + the color).
-            set row [list [expr {16 + $::waterBand}] $s1 $s2]
+            set row [list [expr {16 + $::waterBand}] {*}$chStreet]
         }
         lappend out $row
     }
@@ -294,7 +285,9 @@ proc chNeeds {q} {
 proc chWrites {needs} {
     set ws {}
     for {set j 0} {$j < 3} {incr j} {
-        set have -
+        # $D022 and $D023 keep their color of row 24 from the frame
+        # before: rows 0 to 2 are text. Line 30 sets the background.
+        set have [expr {$j ? [lindex $needs end $j] : 0}]
         set free 3
         set r 3
         foreach row $needs {
@@ -331,64 +324,22 @@ proc chLines {ws} {
     list [llength $rows] [lsort -integer -index 0 [lsort -integer -index 1 $out]]
 }
 
-# The cost of a map of the sky: the lines of all the stages.
-proc chCost {} {
-    set n 0
-    foreach q {0 1 2 3 4 5} { incr n [lindex [chLines [chWrites [chNeeds $q]]] 0] }
-    return $n
-}
-
-# Searches the map of the sky: each row takes the best of its 6 pairs
-# of registers with the other rows fixed, until no row gets better.
-proc chSearch {} {
-    global chMap
-    set chMap {}
-    for {set r 3} {$r < 12} {incr r} {
-        set k [skyK $r]
-        lappend chMap [list [expr {$k % 3}] [expr {($k + 1) % 3}]]
-    }
-    set start [chCost]
-    set pairs {{0 1} {0 2} {1 0} {1 2} {2 0} {2 1}}
-    set top $start
-    set topMap $chMap
-    # Starts from the rotation, then from maps of a fixed sequence of
-    # numbers.
-    set seed 11
-    for {set run 0} {$run < 12} {incr run} {
-        if {$run > 0} {
-            set chMap {}
-            for {set i 0} {$i < 9} {incr i} {
-                set seed [expr {($seed * 1103 + 4271) % 9973}]
-                lappend chMap [lindex $pairs [expr {$seed % 6}]]
-            }
-        }
-        set best [chCost]
-        set more 1
-        while {$more} {
-            set more 0
-            for {set i 0} {$i < 9} {incr i} {
-                foreach pair $pairs {
-                    set old [lindex $chMap $i]
-                    lset chMap $i $pair
-                    set c [chCost]
-                    if {$c < $best} { set best $c; set more 1 } else { lset chMap $i $old }
-                }
-            }
-        }
-        if {$best < $top} { set top $best; set topMap $chMap }
-    }
-    set chMap $topMap
-    puts stderr "chars: the sky needs $top raster lines in 6 stages, from $start: $chMap"
-}
-
-# The raster table of stage q from line 75: {line register value} for
-# each write, then the line of the water and the end of the frame.
+# The raster table of stage q: the writes from line 75, and the writes
+# of line 250, as {line register 0xd0 value}.
 proc chTable {q} {
     lassign [chLines [chWrites [chNeeds $q]]] n ws
     set out {}
+    set end {}
     foreach w $ws {
         lassign $w r j v
-        lappend out [expr {51 + 8 * $r}] [expr {0x21 + $j}] 0xd0 [expr {$v & 15}]
+        set e [list [expr {0x21 + $j}] 0xd0 [expr {$v & 15}]]
+        # $D022 and $D023 for row 3 go on line 250 of the frame before:
+        # line 75 has the time for 2 writes before the first pixel.
+        if {$r == 3 && $j > 0} {
+            lappend end 250 {*}$e
+        } else {
+            lappend out [expr {51 + 8 * $r}] {*}$e
+        }
     }
-    return $out
+    list $out $end
 }
