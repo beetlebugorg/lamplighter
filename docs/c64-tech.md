@@ -89,7 +89,7 @@ The handler now works one interrupt ahead. Each interrupt loads the register and
 
 ### Multicolor characters with the colors of each band
 
-Release r8 (branch `c64-r8`) shows rows 3 to 24 in multicolor characters, not in the bitmap. A change of a cell is 2 writes, and the slide of a street can move the screen with $D016 and a copy of 880 codes. The font stays at $E000 for rows 0 to 2 ($D018 = $18). The characters of the street are at $E800: line 75 writes $D018 = $1A. The start of play copies the characters to $E800 from the tables.
+Release r8 (branch `c64-r8`) shows rows 3 to 24 in multicolor characters, not in the bitmap. A change of a cell is 2 writes, and the slide of a street moves the codes, not the pixels. The font stays at $E000 for rows 0 to 2 ($D018 = $18). The characters of the street are at $E800: line 75 writes $D018 = $1A. The start of play copies the characters to $E800 from the tables.
 
 A multicolor character has the background, $D022, $D023, and its color RAM. The color RAM holds 0 to 7 only: bit 3 turns on multicolor for the cell. A cell with bit 3 off is hires, and its one color is also 0 to 7. So light grey, orange, brown, light blue, and light red can only come from the 3 shared registers. The raster table sets them for each band of rows:
 
@@ -106,9 +106,19 @@ A raster interrupt costs about 250 cycles. The scheduler of the table (`chars.tc
 
 - Cost: a new stage changes the cells only when the stars come out. A gate job does a third of a cell: the backdrop, or half of the bars.
 - The raster interrupt runs with the KERNAL ROM off: the compiler puts the handler in the vector at $FFFE, and the handler does the first reads of the table in the time that the KERNAL used. Before that, the meter gave NTSC 62, 47, 58, 53, 61.
-- Meter (VICE x64sc, units of 256 cycles, levels 1 to 5): NTSC 54, 46, 56, 52, 58; PAL 52, 53, 71, 49, 60. The budget is 66.8 on NTSC and 76.8 on PAL. r7 on the same meter: NTSC 60, 46, 59, 54, 58; PAL 74, 45, 68, 47, 58.
+- Meter (VICE x64sc, units of 256 cycles, levels 1 to 5): NTSC 48, 42, 54, 49, 54; PAL 49, 50, 65, 45, 57. The compiler size pass cut the work of a frame too. Before it: NTSC 54, 46, 56, 52, 58; PAL 52, 53, 71, 49, 60. The budget is 66.8 on NTSC and 76.8 on PAL. r7 on the same meter: NTSC 60, 46, 59, 54, 58; PAL 74, 45, 68, 47, 58.
 - The compiler puts the software stack in the free RAM at $0334 to $07FF when 320 bytes are left there after the arrays and the frames. That gave the 320 bytes for the characters of the bands.
 - Not possible in this mode: orange frames of the windows, light grey posts, and a light blue top of the water. Each needs a fourth shared color in a band that has 3. The light of a lamp shows only in the color RAM, so a white step looks like an unlit cobble: the steps are red, yellow, yellow.
+
+### The slide from street to street
+
+The new street comes in from the side in 40 steps, one column in each step. The rows of the street (17 to 24) move in each step, and the hills (rows 12 to 16) move 8 columns in all, one row in each step: the far layer goes at a fifth of the speed. Play stops during the slide, and the hero sprite moves with the street. The halos and the tiles of rows 3 to 16 go off at the start and come back at the end.
+
+- The buffers are in the RAM under the KERNAL, at $F000 to $FEDF: the new street (screen and color RAM), the street rows, and the hills. The raster interrupt runs with the KERNAL off, so the game reads this RAM.
+- A buffer of 9 rows of 40 bytes holds the street rows. Before each step, each row gets one column of the new street at its end or its start. Then the 40 bytes from row r at the offset of the step are row r of the screen. So one `copy` of 320 bytes moves the screen codes, and one more moves the color RAM.
+- Each street uses half of the pool of characters, so the characters of the old street stay right during the slide.
+- A step takes 2 frames: 80 frames in all, 1.3 s on NTSC and 1.6 s on PAL. The first frame moves the hero and copies the rows from the top down, before the beam gets to them. The second frame moves a row of the hills and writes the next column to the buffers. The music plays in each frame.
+- Cost (VICE x64sc meter, units of 256 cycles): the first frame of a step is 54 on NTSC and 54 on PAL. One step in one frame took 86: the 2 copies of 320 bytes are 40 of it, at about 12 cycles a byte of CPU time, and the VIC and the raster interrupt take about a fifth of the frame.
 
 ### A multicolor bitmap under a text bar (r7)
 
@@ -225,7 +235,7 @@ Each try, with its result. A try stays only with a gain that is real and stable.
 | The gate in one job | Replaced: the last lamp of level 1 made a frame of 90 units on NTSC, which is late. The gate now draws half a cell in each job, in 16 jobs: 57 units. |
 | The music | A step of the melody is 477 cycles, the bass in the next frame 301, and the other frames 72. The steps go in the odd frames, and the light of a lamp in the even frames. |
 | Names as text in a switch of `puts` | Replaced: a table of screen codes and one proc that copies a name to the screen. This freed the bytes for the moth. |
-| A slide from street to street | Not done. A shift of 8 pixels of the bitmap costs about 80,000 cycles: 18 cycles for each byte with `copy`. A slide of only the street rows 17 to 24 needs 3,200 bytes for each 8 pixels: 57,600 cycles, more than 3 frames. A slide in 0.6 s needs 8 pixels in each frame. A character mode for the street, or VSP, is the way to it, and each needs a new layout of the memory. |
+| A slide from street to street | Done in r8 with the street in characters: 2 frames a column (see the slide above). Before r8: a shift of 8 pixels of the bitmap costs about 80,000 cycles: 18 cycles for each byte with `copy`. A slide of only the street rows 17 to 24 needs 3,200 bytes for each 8 pixels: 57,600 cycles, more than 3 frames. A slide in 0.6 s needs 8 pixels in each frame. A character mode for the street, or VSP, is the way to it, and each needs a new layout of the memory. |
 | The effects in the frame of the move of the hero | Replaced: they made the worst frame of level 3 on NTSC 65 units. At the end of the frame, with the governor: 57. |
 | The cause of the slow second step on PAL | Measured with a fixed loop of 300 adds in VICE on PAL: 130 units of 256 cycles with no interrupt, 139 with 8 raster interrupts, 147 to 167 with 17, and 152 with 8 interrupts and 8 sprites on. The interrupts and the sprites take about 4,000 cycles of a frame, and all of them fall in the second step, which runs while the raster draws the screen. The compact raster table removed 9 of the interrupts. |
 | Two steps in each fifth frame on PAL, always | Replaced: the second step goes in the next frame when the first step ends more than 100 lines after line 250. |

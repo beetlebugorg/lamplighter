@@ -131,6 +131,15 @@ set glowH 0
 # skyRow.
 set starOn 0
 set poolN 0
+# The end of the pool of the street: each street takes half of the
+# pool, so the street of a slide keeps its characters.
+set poolE 20
+# The screen and the color RAM of blitCell and over, and the offset of
+# the color RAM from the codes for lightRow. A slide draws the new
+# street at $F000 and $F400 under the KERNAL.
+set sB -15360
+set cB -10240
+set cO 6144
 set farX 0
 set bi 0
 set be 0
@@ -243,15 +252,15 @@ proc vband {i} {
 # color to the color RAM. A tile has the character of its band (vmap
 # of build.tcl). A star shows from stage 2 of the night.
 proc blitCell {i} {
-    global starOn
+    global starOn sB cB
     set k [peek [expr {-16384 + $i}]]
     if {$k >= @over@} {
         set k [peek [expr {@vmapB@ + [vband $i] + $k}]]
     } elseif {$k >= @star@ && $k < @sky1@ && !$starOn} {
         incr k [expr {@sky@ - @star@}]
     }
-    poke [expr {-15360 + $i}] $k
-    poke [expr {-10240 + $i}] [peek [expr {@ccol@ + $k}]]
+    poke [expr {$sB + $i}] $k
+    poke [expr {$cB + $i}] [peek [expr {@ccol@ + $k}]]
 }
 
 # Draws the rows r0 to r1 of the bitmap from their codes.
@@ -279,13 +288,13 @@ proc over {r c ch} {
 # to 3, h 1 makes rows 4 to 7 and puts it on the screen. A job of the
 # gate does one half in a frame.
 proc overHalf {r c ch h} {
-    global rowAt oi ou ob op oq oe poolN opc ov oc
+    global rowAt oi ou ob op oq oe poolN poolE opc ov oc sB cB
     if {$h == 0} {
         set oi [expr {[lindex $rowAt $r] + $c}]
         set ou [peek [expr {-16384 + $oi}]]
         set ov [vband $oi]
         if {$ou >= @over@} { set ou [peek [expr {@vmapB@ + $ov + $ou}]] }
-        if {$poolN >= 256 - @pool0@} {
+        if {$poolN >= $poolE} {
             poke [expr {-16384 + $oi}] $ch
             blitCell $oi
             set oe 0
@@ -311,9 +320,9 @@ proc overHalf {r c ch h} {
         incr oq
     }
     if {$h} {
-        poke [expr {-15360 + $oi}] $opc
+        poke [expr {$sB + $oi}] $opc
         # A post is the color RAM.
-        if {$ch == @post@} { poke [expr {-10240 + $oi}] $oc }
+        if {$ch == @post@} { poke [expr {$cB + $oi}] $oc }
         poke [expr {-16384 + $oi}] $ch
     }
 }
@@ -696,7 +705,7 @@ proc drawLamp {k} {
 # from column c + a to c + b: c and r are the cell of the row under the
 # lamp, and p the row of @pool@.
 proc lightRow {c r p a b} {
-    global rowAt lx lx1 lo lp lt
+    global rowAt lx lx1 lo lp lt cO
     if {$r < 3 || $r > 24} { return }
     set lx1 [expr {min(39, $c + $b)}]
     set lx [expr {max(0, $c + $a)}]
@@ -708,8 +717,8 @@ proc lightRow {c r p a b} {
         set lt [peek $lo]
         if {$lt >= @fg@} {
             set lt [expr {4 * $lt + [peek $lp]}]
-            if {($lt & 3) > [peek [expr {@rank@ + ([peek [expr {$lo + 6144}]] & 15)}]]} {
-                poke [expr {$lo + 6144}] [peek [expr {@litcB@ + $lt}]]
+            if {($lt & 3) > [peek [expr {@rank@ + ([peek [expr {$lo + $cO}]] & 15)}]]} {
+                poke [expr {$lo + $cO}] [peek [expr {@litcB@ + $lt}]]
             }
         }
         incr lo
@@ -849,10 +858,18 @@ proc parts {s} {
 
 # The codes of the street, then the bitmap of rows 3 to 24, then the
 # tiles over the backdrop.
-proc drawStreet {} {
-    global scene nboat stage glowOn glowMsb roofX farX dark refl moth poolN
-    fadeOut
-    set poolN 0
+proc drawStreet {d} {
+    global scene nboat stage glowOn glowMsb roofX farX dark refl moth poolN poolE sB cB cO
+    if {$d} {
+        slideStart $d
+        set sB -4096
+        set cB -3072
+        set cO 13312
+    } else {
+        fadeOut
+    }
+    set poolN [expr {20 * ($scene & 1)}]
+    set poolE [expr {$poolN + 20}]
     set roofX [expr {(20 * $scene) % 48}]
     set farX [expr {(8 * $scene) & 31}]
     skyNow [expr {min(5, $dark / 1000)}]
@@ -873,8 +890,124 @@ proc drawStreet {} {
     drawLamps
     drawGate
     hud
+    if {$d} {
+        set sB -15360
+        set cB -10240
+        set cO 6144
+        slideRun $d
+    } else {
+        hull
+        fadeIn [max0 $stage]
+    }
+}
+
+# ---- The slide from street to street ----
+#
+# The new street comes in from the side, one column of rows 17 to 24 in
+# each step, in 40 steps of 2 frames. The hills of rows 12 to 16 go 8
+# columns, one row of the hills in each step: the hills of the next
+# street are the same hills 8 columns on. The sky stays, and a tile in
+# rows 3 to 16 goes at the start and comes back at the end. The buffers
+# are in the RAM under the KERNAL: the new street at $F000 (codes) and
+# $F400 (colors) from drawStreet, 9 rows of 40 bytes for the street
+# rows at $F800 and $FA80, and the 48 columns of each row of the hills
+# at $FD00 and $FDF0. d is 1 for the next street, -1 for the street
+# before.
+
+# The tiles of rows 3 to 16 go, and the hills with 8 columns more on
+# the side of the new street go to their buffer.
+proc slideStart {d} {
+    global farX
+    poke 53269 19
+    for {set i 120} {$i < 680} {incr i} {
+        if {[peek [expr {-16384 + $i}]] >= @over@} {
+            set r [expr {$i / 40}]
+            set k [bgCode $r [expr {$i - 40 * $r}]]
+            poke [expr {-15360 + $i}] $k
+            poke [expr {-10240 + $i}] [peek [expr {@ccol@ + $k}]]
+        }
+    }
+    # Rows 12 to 16 at 48 bytes in each row of the buffer: the old
+    # hills at b + e, and 8 columns of the hills on the side of the new
+    # street at b + q.
+    set e [expr {$d > 0 ? 0 : 8}]
+    set q [expr {40 - 5 * $e}]
+    set x [expr {$farX + $q - $e}]
+    set b -768
+    set s -14880
+    set f @far@
+    while {$s < -14680} {
+        copy [expr {$b + $e}] $s 40
+        copy [expr {$b + $e + 240}] [expr {$s + 5120}] 40
+        for {set j 0} {$j < 8} {incr j} {
+            set k [peek [expr {$f + (($x + $j) & 31)}]]
+            poke [expr {$b + $q + $j}] $k
+            poke [expr {$b + $q + $j + 240}] [peek [expr {@ccol@ + $k}]]
+        }
+        incr b 48
+        incr s 40
+        incr f @farW@
+    }
+}
+
+# Writes column f of the new street to the end or the start of each row
+# of the buffers of slideRun.
+proc slideCol {d e f} {
+    set o [expr {$d > 0 ? $f : 40 - $f}]
+    set w [expr {-2048 + $o + 39 * ($d > 0)}]
+    set n [expr {-3416 + $o - 1 + $e - 39 * ($d < 0)}]
+    for {set r 0} {$r < 8} {incr r} {
+        poke $w [peek $n]
+        poke [expr {$w + 640}] [peek [expr {$n + 1024}]]
+        incr w 40
+        incr n 40
+    }
+}
+
+proc slideRun {d} {
+    global hx
+    # The halos of the new street wait for the end.
+    poke 53269 19
+    # The street rows go to a buffer of 9 rows of 40 bytes: from the
+    # first row when the new street comes from the right, else from the
+    # second. Before each step, each row gets one column of the new
+    # street at its end or its start. The 40 bytes from row r at offset
+    # o are then row r of the screen, and one copy moves all 8 rows.
+    set e [expr {$d > 0 ? 0 : 40}]
+    copy [expr {-2048 + $e}] -14680 320
+    copy [expr {-1408 + $e}] -9560 320
+    slideCol $d $e 1
+    set x1 [expr {$d > 0 ? 171 : 9856}]
+    set hx [expr {$d > 0 ? 9984 : 107}]
+    set dx [expr {($x1 - $hx) / 40}]
+    # Each step takes 2 frames: the work of one step does not fit in one
+    # frame. In the first frame, the hero and the street rows move before
+    # the beam gets to them. In the second frame, one row of the hills
+    # moves, and the buffers get the next column.
+    for {set f 1} {$f <= 40} {incr f} {
+        waitFrame
+        incr hx $dx
+        show
+        music
+        set o [expr {$d > 0 ? $f : 40 - $f}]
+        copy -14680 [expr {-2048 + $o}] 320
+        copy -9560 [expr {-1408 + $o}] 320
+        waitFrame
+        music
+        # One row of the hills in each step, a column on in each 5.
+        set r [expr {$f % 5}]
+        set j [expr {($f - $r) / 5 + ($r != 0)}]
+        set b [expr {-768 + 48 * $r + ($d > 0 ? $j : 8 - $j)}]
+        set s [expr {-14880 + 40 * $r}]
+        copy $s $b 40
+        copy [expr {$s + 5120}] [expr {$b + 240}] 40
+        if {$f < 40} { slideCol $d $e [expr {$f + 1}] }
+    }
+    set hx $x1
+    # The tiles and the stars of rows 3 to 16 of the new street.
+    copy -15240 -3976 560
+    copy -10120 -2952 560
     hull
-    fadeIn [max0 $stage]
 }
 
 # ---- The bar at the top ----
@@ -1250,14 +1383,14 @@ proc palCheck {} {
 
 # ---- The physics: one frame, as step of core/play.tcl ----
 
-proc enter {s x} {
+proc enter {s x d} {
     global scene hx ride cqC cqE
     set cqC 0
     set cqE 0
     set scene $s
     set hx $x
     set ride -1
-    drawStreet
+    drawStreet $d
 }
 
 proc hurt {} {
@@ -1266,7 +1399,7 @@ proc hurt {} {
     sfxHurt
     set dark [expr {min(6000, $dark + 300)}]
     if {$tst} { puts "water" }
-    if {$scene != $spawnS} { enter $spawnS 427 }
+    if {$scene != $spawnS} { enter $spawnS 427 0 }
     set hx 427
     set hy 3200
     set vx 0
@@ -1441,7 +1574,7 @@ proc step {} {
     if {$hx > 9984} {
         if {$scene < $last} {
             set spawnS [expr {$scene + 1}]
-            enter $spawnS 171
+            enter $spawnS 171 1
             if {$tst} { puts "street $scene" }
         } elseif {$lampsLit == $lampsAll} {
             return 1
@@ -1455,7 +1588,7 @@ proc step {} {
     }
     if {$hx < 107} {
         if {$scene > $first} {
-            enter [expr {$scene - 1}] 9856
+            enter [expr {$scene - 1}] 9856 -1
         } else {
             set hx 107
         }
@@ -1603,7 +1736,7 @@ proc play {n} {
     set gt @gametbl@
     set gtNext 0
     if {$shotLit} { for {set i 0} {$i < 64} {incr i} { set lit($i) 1 } }
-    enter [expr {$first + $shotStreet}] 512
+    enter [expr {$first + $shotStreet}] 512 0
     while {1} {
         waitFrame
         if {$gtNext != 0} {
