@@ -38,7 +38,7 @@ source [file join $here bitmap.tcl]
 # screen at $C000; the VIC-II does not read it. The screen of the VIC-II
 # is at $C400: the screen codes of the text in rows 0 to 2, and the
 # colors of the cells of the bitmap in rows 3 to 24. The sprites are at
-# $C800 (blocks 32 to 47), and the boats at $E340 (blocks 141 and 142),
+# $D000 (blocks 64 to 91), and the boats at $E340 (blocks 141 and 142),
 # after the font.
 # The bitmap is at $E000, in the RAM under the KERNAL: the CPU writes
 # there, and the VIC-II reads it. Rows 0 to 2 of the bitmap are not on
@@ -47,7 +47,10 @@ source [file join $here bitmap.tcl]
 # is one write of $D011. The font loads at $C000, and the start copies
 # it to $E000. The tables go at the top of the RAM of the program,
 # below $C000.
-array set addr {vscreen 0xc000 sprites 0xc800}
+# The font loads at $C000 and the sprites at $C400, $C320, and $C800:
+# the start copies them to the bitmap and to the RAM under the I/O at
+# $D000, where the CPU does not read them.
+array set addr {vscreen 0xc000 sprites 0xc400 sprites2 0xc320 sprites3 0xc800}
 
 # The rows and the widths of the layers.
 set farW 32
@@ -200,17 +203,20 @@ proc graphics {} {
     foreach row [cutPicture [logoColors] 3 $e] { lappend logo {*}$row {*}[lrepeat [expr {40 - [llength $row]}] $e] }
     set logoTabs [list lpat $bm(pat) lscr $bm(scr) lcol $bm(col)]
     array set bm $saved
-    # The sprites: the body of the hero to the right (32 to 35) and to
-    # the left (36 to 39), the flame (40 to 42), the light of a lamp
-    # (43), and the pole of the hero to the right (44, 45) and to the
-    # left (46, 47). The hulls of the boats are tables.
+    # The sprites at $D000: the body of the hero to the right (64 to 67)
+    # and to the left (68 to 71), the yellow checker (72 to 79), the dark
+    # grey checker (80 to 87), the flame (88 to 90), and the light of a lamp
+    # (91). The hulls of the boats are tables.
     set spr {}
     foreach f [heroFrames] { lappend spr {*}[spriteBytes $f] }
     foreach f [heroFrames] { lappend spr {*}[spriteBytes [mirrorFill $f]] }
+    foreach set [list [heroYellow] [heroGrey]] {
+        foreach f $set { lappend spr {*}[lineBytes $f] }
+        foreach f $set { lappend spr {*}[lineBytes [mirrorLine $f]] }
+    }
     foreach f $flames { lappend spr {*}[spriteBytes $f] }
     lappend spr {*}[spriteBytes [haloArt]]
-    foreach f [heroLines] { lappend spr {*}[lineBytes $f] }
-    foreach f [heroLines] { lappend spr {*}[lineBytes [mirrorLine $f]] }
+    if {[llength $spr] != 28 * 64} { error "the sprites need 28 blocks" }
     set hulls {}
     foreach w $boatWidths { lappend hulls {*}[lrange [hullBytes $w] 0 11] }
     set stageCols {}
@@ -224,26 +230,38 @@ proc graphics {} {
     set hiTables [list bscr $bm(scr) bcol $bm(col) lit $B(lit) litc $B(litCol) \
         skytab $B(skyTab) overpat $B(overPat) stages $stageCols]
     # The tables end at $C000.
-    set total 0
-    foreach {name bytes} $tables { incr total [llength $bytes] }
-    set at [expr {0xc000 - $total}]
-    foreach {name bytes} $tables {
-        set addr($name) $at
-        incr at [llength $bytes]
-    }
-    puts stderr "tables: $total bytes from [format %04x [expr {0xc000 - $total}]]"
-    # Small tables at $CC00, after the sprites, and in the free bytes
-    # at the ends of the two screens: the CPU reads there too.
+    # Small tables at $CA80, after the sprites that load at $C800, and in the free bytes at the ends of the
+    # two screens: the CPU reads there too. The largest tables of the
+    # list below $C000 that fit go after them, up to $D000.
     set addr(rank) 0xc3e8
     set addr(fade) 0xc7e8
-    set at 0xcc00
+    set at 0xca80
     foreach {name bytes} $hiTables {
         set addr($name) $at
         incr at [llength $bytes]
     }
-    if {$at > 0xd000} { error "the tables at \$CC00 end at [format %04x $at]" }
+    if {$at > 0xd000} { error "the tables at \$CA80 end at [format %04x $at]" }
+    set sizes {}
+    foreach {name bytes} $tables { lappend sizes [list $name [llength $bytes]] }
+    foreach p [lsort -integer -decreasing -index 1 $sizes] {
+        lassign $p name n
+        if {$at + $n <= 0xd000} {
+            set addr($name) $at
+            incr at $n
+            set moved($name) 1
+        }
+    }
+    set total 0
+    foreach {name bytes} $tables { if {![info exists moved($name)]} { incr total [llength $bytes] } }
+    set at [expr {0xc000 - $total}]
+    foreach {name bytes} $tables {
+        if {[info exists moved($name)]} continue
+        set addr($name) $at
+        incr at [llength $bytes]
+    }
+    puts stderr "tables: $total bytes from [format %04x [expr {0xc000 - $total}]]"
     set out ""
-    foreach {name bytes} [concat [list vscreen $fontB sprites $spr rank $B(rank) fade $darker] $hiTables $tables] {
+    foreach {name bytes} [concat [list vscreen $fontB sprites [lrange $spr 0 959] sprites2 [lrange $spr 960 1151] sprites3 [lrange $spr 1152 end] rank $B(rank) fade $darker] $hiTables $tables] {
         append out "ztcl::board::data $addr($name) {$bytes}\n"
     }
     set map {}

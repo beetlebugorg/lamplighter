@@ -214,24 +214,25 @@ proc nearPicture {} {
 
 # ---- The sprites ----
 
-# The hero, as ui/view.tcl draws it, at 2/3 of its size, in two
-# sprites. The body is a multicolor sprite: the cloak ("o", the color of
-# the sprite, cyan), the face ("s", light red), and the hat ("k", dark
-# grey). The pole is a hires sprite in front of it, in light grey: a
-# line one pixel wide from the hand up past the hat, with the lean of
-# the line of the main game. The shapes are the rectangles of the main
-# game: the cloak 10 pixels wide and 10 rows high, the face 6 pixels
-# wide and 4 rows high over the top of the cloak, and the hat 14
-# pixels wide and 2 rows high on the face. Each shape has its middle at
-# pixel 13 of the 24 pixels, so a mirror about that pixel faces the
-# hero left with no shift. The hero has no legs: a walk moves the bottom
-# of the face up and down, and a jump stretches the hero 2 rows taller.
-set hatW 14
+# The hero, as ui/view.tcl draws it, at 2/3 of its size, in three
+# sprites on top of each other, so each part gets the mix of two colors
+# that is nearest to the color of the main game. The body is a
+# multicolor sprite: the cloak in light blue, the face in light red, and
+# the hat in black. Two hires sprites in front of it put a checker on
+# the body: dark grey on the cloak gives its teal, yellow on the face
+# its peach, and yellow and dark grey give the tan of the pole.
+# The shapes are the rectangles of the main game: the cloak 10 pixels
+# wide and 10 rows high, the face 6 pixels wide and 4 rows high over
+# the top of the cloak, the hat of the first C64 version, 10 pixels wide
+# and 1 row high, and the pole from the hand up past the hat, with the
+# lean of the main game. Each shape has its middle at pixel 13 of the 24
+# pixels, so a mirror about that pixel faces the hero left with no
+# shift. The hero has no legs: a walk moves the bottom of the face up
+# and down, and a jump stretches the hero 2 rows taller.
 
 # The pixels of the hero in hires columns 0 to 23: a dict of "x,y" to
 # o (cloak), s (face), k (hat), or p (pole).
 proc heroPixels {faceBottom stretch} {
-    global hatW
     set px [dict create]
     for {set y [expr {11 - $stretch}]} {$y <= 20} {incr y} {
         for {set x 8} {$x <= 17} {incr x} { dict set px $x,$y o }
@@ -240,47 +241,42 @@ proc heroPixels {faceBottom stretch} {
     for {set y $ft} {$y <= $faceBottom - $stretch} {incr y} {
         for {set x 10} {$x <= 15} {incr x} { dict set px $x,$y s }
     }
-    for {set x [expr {13 - $hatW / 2}]} {$x < 13 + $hatW / 2} {incr x} {
-        dict set px $x,[expr {$ft - 1}] k
-        dict set px $x,[expr {$ft - 2}] k
-    }
+    for {set x 8} {$x <= 17} {incr x} { dict set px $x,[expr {$ft - 1}] k }
     # The pole of the main game goes from 3 pixels in front of the
     # middle, 4 above the feet, to 7 in front, 6 above the head: at 2/3,
-    # from (15, 17.3) to (17.7, 3.3).
+    # from (15, 17.3) to (17.7, 3.3), in wide pixels.
     for {set y [expr {3 - $stretch}]} {$y <= 17} {incr y} {
-        dict set px [expr {int(round(15 + (17.3 - $y) * 2.67 / 14))}],$y p
+        set x [expr {2 * (int(round(15 + (17.3 - $y) * 2.67 / 14)) / 2)}]
+        dict set px $x,$y p
+        dict set px [expr {$x + 1}],$y p
     }
     return $px
 }
 
+proc heroAt {px x y} { expr {[dict exists $px $x,$y] ? [dict get $px $x,$y] : "."} }
+
 # The multicolor rows of the body: a wide pixel takes the shape of its
-# left hires pixel; the pole is clear.
+# left hires pixel. The pole is in the hires sprites only.
 proc heroFill {px} {
     set rows {}
     for {set y 0} {$y < 21} {incr y} {
         set r ""
         for {set c 0} {$c < 12} {incr c} {
-            set k [expr {2 * $c}],$y
-            set v [expr {[dict exists $px $k] ? [dict get $px $k] : "."}]
-            if {$v eq "p"} {
-                set k [expr {2 * $c + 1}],$y
-                set v [expr {[dict exists $px $k] ? [dict get $px $k] : "."}]
-                if {$v eq "p"} { set v . }
-            }
-            append r $v
+            append r [string map {p .} [heroAt $px [expr {2 * $c}] $y]]
         }
         lappend rows $r
     }
     return $rows
 }
 
-# The hires rows of the pole.
-proc heroLine {px} {
+# The hires rows of a checker on the parts in the list: the pixels with
+# an odd x + y, or with odd 0 an even x + y.
+proc heroChecker {px parts {odd 1}} {
     set rows {}
     for {set y 0} {$y < 21} {incr y} {
         set r ""
         for {set x 0} {$x < 24} {incr x} {
-            append r [expr {[dict exists $px $x,$y] && [dict get $px $x,$y] eq "p" ? "#" : "."}]
+            append r [expr {[heroAt $px $x $y] in $parts && (($x + $y + 1 + $odd) & 1) ? "#" : "."}]
         }
         lappend rows $r
     }
@@ -304,14 +300,13 @@ proc lineBytes {rows} {
     return $out
 }
 
-# The frames of the body: stand, the face down and up for the bob of a
-# walk, and a jump. The pole has a frame to stand and a frame to jump.
-proc heroFrames {} {
-    lmap {b s} {11 0 12 0 10 0 11 2} { heroFill [heroPixels $b $s] }
-}
-proc heroLines {} {
-    lmap s {0 2} { heroLine [heroPixels 11 $s] }
-}
+# The frames of the hero: stand, the face down and up for the bob of a
+# walk, and a jump. Each frame has 3 sprites: the body, the yellow
+# checker, and the dark grey checker.
+proc heroShapes {} { lmap {b s} {11 0 12 0 10 0 11 2} { heroPixels $b $s } }
+proc heroFrames {} { lmap px [heroShapes] { heroFill $px } }
+proc heroYellow {} { lmap px [heroShapes] { heroChecker $px {s p} } }
+proc heroGrey {} { lmap px [heroShapes] { heroChecker $px {o p} 0 } }
 
 # The frames of the flame: an oval of orange (the color of the sprite)
 # with light red tips. Its base is at row 20 and column 5; the game puts
@@ -334,15 +329,12 @@ proc haloArt {} {
     for {set y 0} {$y < 21} {incr y} {
         set r ""
         for {set x 0} {$x < 12} {incr x} {
-            # A gold core, then light red, then an ordered dither of
-            # light red and the clear pixels to the edge: the light
-            # fades with no hard ring.
+            # A gold core, then an ordered dither of gold and the clear
+            # pixels to the edge: the light fades with no hard ring.
             set d [expr {hypot(($x - 5.5) * 2, ($y - 10) * 1.0) / 11.0}]
             set t [bay $x $y]
-            if {$d < 0.25 || ($d < 0.45 && $t > ($d - 0.25) / 0.2)} {
+            if {$d < 0.3 || ($d < 1.0 && $t > ($d - 0.3) / 0.7)} {
                 append r o
-            } elseif {$d < 0.6 || ($d < 1.0 && $t > ($d - 0.6) / 0.4)} {
-                append r s
             } else {
                 append r .
             }

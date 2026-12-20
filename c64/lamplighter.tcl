@@ -78,7 +78,7 @@ set bar -1
 set sfxT 0
 set chimeT 0
 set msb 0
-set face 32
+set face 64
 set fifth 0
 set extra 0
 set pal 0
@@ -275,37 +275,46 @@ proc video {} {
     poke 56576 [expr {[peek 56576] & 252}]
     # The font from $C000 to $E000: rows 0 to 2 of the bitmap.
     copy -8192 -16384 800
+    # The sprites from $C400, $C320, and $C800 to the RAM under the
+    # I/O at $D000, blocks 64 to 91, with no interrupt and the I/O off:
+    # the screen, the codes, and the tables take their place.
+    poke 56333 127
+    peek 56333
+    poke 1 52
+    copy -12288 -15360 960
+    copy -11328 -15584 192
+    copy -11136 -14336 640
+    poke 1 54
     poke 53272 24
     poke 648 196
     poke 53270 216
     poke 53280 0
     poke 53283 0
-    # Sprite 0 is the pole of the hero: hires, in light grey, in front
-    # of the body in sprite 4. Sprites 5 to 7 are the halos, behind the
-    # bitmap and expanded.
-    poke 53276 254
-    poke 53275 224
-    poke 53271 224
-    poke 53291 3
-    for {set j 0} {$j < 3} {incr j} {
-        poke [expr {-12244 + $j}] 7
-        poke [expr {-14339 + $j}] 43
+    # The hero is 3 sprites: the yellow checker in sprite 0, the dark
+    # grey checker in sprite 4, both hires, and the multicolor body in
+    # sprite 5: light blue, with black and light red. Sprite 1 is the flame, 2 and 3 the boats, and 6 and 7 the
+    # halos, behind the bitmap and expanded.
+    poke 53276 238
+    poke 53275 192
+    poke 53271 192
+    poke 53277 204
+    poke 53287 7
+    poke 53291 11
+    poke 53292 14
+    for {set j 0} {$j < 2} {incr j} {
+        poke [expr {-12243 + $j}] 7
+        poke [expr {-14338 + $j}] 91
     }
-    poke 53285 11
+    poke 53285 0
     poke 53286 10
-    poke 53287 15
     poke 53288 8
     poke 53289 8
     poke 53290 8
-    poke 53277 236
-    # The timer interrupt of the CIA off: no clock and no keyboard of
-    # the KERNAL, and more time for each frame.
-    poke 56333 127
-    peek 56333
     fill -7360 128 0
-    poke -14344 44
-    poke -14340 32
-    poke -14343 40
+    poke -14344 72
+    poke -14340 80
+    poke -14339 64
+    poke -14343 88
     poke -14342 141
     poke -14341 142
     poke 53269 0
@@ -433,7 +442,7 @@ proc max0 {v} { return [expr {$v < 0 ? 0 : $v}] }
 # Turns on the sprites of the hero, the flame, and the boats.
 proc hull {} {
     global nboat glowOn
-    poke 53269 [expr {($nboat == 0 ? 19 : ($nboat == 1 ? 23 : 31)) | $glowOn}]
+    poke 53269 [expr {($nboat == 0 ? 51 : ($nboat == 1 ? 55 : 63)) | $glowOn}]
 }
 
 # The light of lit lamp k: sprite 4 to 7, a disc of dots twice as wide
@@ -442,12 +451,12 @@ proc hull {} {
 proc halo {k} {
     global lampS glowOn glowMsb
     set j [expr {$k - $lampS / 4}]
-    if {$j > 2} { return }
+    if {$j > 1} { return }
     set x [expr {8 * [colOf [peekw [expr {@Llamp@ + 4 * $k}]]] + 4}]
     set y [expr {8 * [rowOf [peekw [expr {@Llamp@ + 4 * $k + 2}]]] + 33}]
-    set bit [expr {32 << $j}]
-    poke [expr {-12278 + 2 * $j}] [expr {$x & 255}]
-    poke [expr {-12277 + 2 * $j}] $y
+    set bit [expr {64 << $j}]
+    poke [expr {-12276 + 2 * $j}] [expr {$x & 255}]
+    poke [expr {-12275 + 2 * $j}] $y
     if {$x > 255} { set glowMsb [expr {$glowMsb | $bit}] }
     set glowOn [expr {$glowOn | $bit}]
     hull
@@ -1281,17 +1290,18 @@ proc show {} {
     # The fill: 0 to stand, 1 and 2 for the bob of the face in a walk,
     # 3 to jump. The outline: 0 to stand or walk, 1 to jump.
     set f 0
-    if {$vx > 8} { set face 32 } elseif {$vx < -8} { set face 36 }
+    if {$vx > 8} { set face 64 } elseif {$vx < -8} { set face 68 }
     if {($vx > 8 || $vx < -8) && $ground} {
         set f [expr {$frames & 4 ? 0 : 1 + (($frames >> 3) & 1)}]
     }
     if {!$ground} { set f 3 }
-    poke -14340 [expr {$face + $f}]
-    poke -14344 [expr {$face == 32 ? 44 + ($f == 3) : 46 + ($f == 3)}]
+    poke -14339 [expr {$face + $f}]
+    poke -14344 [expr {$face + 8 + $f}]
+    poke -14340 [expr {$face + 16 + $f}]
     if {($frames & 3) == 0} {
         incr flick
         if {$flick > 2} { set flick 0 }
-        poke -14343 [expr {40 + $flick}]
+        poke -14343 [expr {88 + $flick}]
         # The flame goes to gold in one frame of three.
         poke 53288 [expr {$flick == 1 ? 7 : 8}]
     }
@@ -1299,9 +1309,11 @@ proc show {} {
     poke 53249 $y
     poke 53256 $x
     poke 53257 $y
+    poke 53258 $x
+    poke 53259 $y
     poke 53251 [expr {$f == 3 ? $y - 20 : $y - 18}]
-    set m [expr {$glowMsb | ($x >> 8) | (($x >> 4) & 16)}]
-    if {$face == 32} { incr x 8 } else { incr x -4 }
+    set m [expr {$glowMsb | ($x >> 8) | (($x >> 4) & 16) | (($x >> 3) & 32)}]
+    if {$face == 64} { incr x 8 } else { incr x -4 }
     poke 53250 $x
     set m [expr {$m | (($x >> 7) & 2)}]
     if {$nboat > 0} {
@@ -1319,12 +1331,20 @@ proc show {} {
     poke 53264 $m
 }
 
-# The light of a lamp on the hero: the cloak is cyan on a cell of
-# yellow light under the feet, else light blue.
+# The hat of the hero on its background.
 proc rim {} {
-    global hx hy rowAt c
-    set c [peek [expr {-10240 + [lindex $rowAt [rowOf [expr {$hy + 160}]]] + [colOf $hx]}]]
-    poke 53291 [expr {($c & 7) == 7 ? 3 : 14}]
+    global hx hy rowAt
+    # The black hat goes dark grey where the cell behind it has black:
+    # a black wall or roof, or a black sky. Else it stays black, as the
+    # hat of the main game.
+    set r [rowOf [expr {$hy - 256}]]
+    set k 0
+    if {$r > 2} {
+        set c [peek [expr {-15360 + [lindex $rowAt $r] + [colOf $hx]}]]
+        set b [peek [expr {@gametbl@ + 3 + 4 * min($r, 16)}]]
+        if {($c & 15) == 0 || $c < 16 || $b == 0} { set k 11 }
+    }
+    poke 53285 $k
 }
 
 # ---- A level ----
@@ -1466,17 +1486,20 @@ proc title {} {
     fill -9320 40 7
     at 24 2 3
     puts -nonewline "Lamplighter (C) 2026 Jeremy Collins"
-    poke -14344 44
-    poke -14343 40
-    poke -14340 32
+    poke -14344 72
+    poke -14343 88
+    poke -14340 80
+    poke -14339 64
     poke 53248 172
     poke 53249 206
     poke 53256 172
     poke 53257 206
+    poke 53258 172
+    poke 53259 206
     poke 53250 180
     poke 53251 188
     poke 53264 0
-    poke 53269 19
+    poke 53269 51
     raster on @titletbl@
     if {$tst} { return }
     set p 0
@@ -1487,7 +1510,7 @@ proc title {} {
         incr frames
         incr t
         set g [expr {($frames >> 2) & 3}]
-        poke -14343 [expr {44 + ($g == 3 ? 1 : $g)}]
+        poke -14343 [expr {88 + ($g == 3 ? 1 : $g)}]
         incr fine -1
         if {$fine < 0} {
             set fine 7
