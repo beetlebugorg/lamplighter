@@ -215,12 +215,10 @@ proc nearPicture {} {
 # ---- The sprites ----
 
 # The hero, as ui/view.tcl draws it, at 2/3 of its size, in three
-# sprites on top of each other, so each part gets the mix of two colors
-# that is nearest to the color of the main game. The body is a
-# multicolor sprite: the cloak in light blue, the face in light red, and
-# the hat in black. Two hires sprites in front of it put a checker on
-# the body: dark grey on the cloak gives its teal, yellow on the face
-# its peach, and yellow and dark grey give the tan of the pole.
+# two sprites, in the solid colors of the VIC-II that are nearest to the
+# colors of the main game. The body is a multicolor sprite: the cloak in
+# light blue, the face in light grey, and the hat in black. A hires
+# sprite in front of it is the pole, in mid grey.
 # The shapes are the rectangles of the main game: the cloak 10 pixels
 # wide and 10 rows high, the face 6 pixels wide and 4 rows high over
 # the top of the cloak, the hat of the first C64 version, 10 pixels wide
@@ -244,9 +242,9 @@ proc heroPixels {faceBottom stretch} {
     for {set x 8} {$x <= 17} {incr x} { dict set px $x,[expr {$ft - 1}] k }
     # The pole of the main game goes from 3 pixels in front of the
     # middle, 4 above the feet, to 7 in front, 6 above the head: at 2/3,
-    # from (15, 17.3) to (17.7, 3.3), in wide pixels.
+    # from (15, 17.3) to (17.7, 3.3), 2 pixels wide.
     for {set y [expr {3 - $stretch}]} {$y <= 17} {incr y} {
-        set x [expr {2 * (int(round(15 + (17.3 - $y) * 2.67 / 14)) / 2)}]
+        set x [expr {int(round(14.5 + (17.3 - $y) * 2.67 / 14))}]
         dict set px $x,$y p
         dict set px [expr {$x + 1}],$y p
     }
@@ -269,14 +267,13 @@ proc heroFill {px} {
     return $rows
 }
 
-# The hires rows of a checker on the parts in the list: the pixels with
-# an odd x + y, or with odd 0 an even x + y.
-proc heroChecker {px parts {odd 1}} {
+# The hires rows of the parts in the list.
+proc heroLayer {px parts} {
     set rows {}
     for {set y 0} {$y < 21} {incr y} {
         set r ""
         for {set x 0} {$x < 24} {incr x} {
-            append r [expr {[heroAt $px $x $y] in $parts && (($x + $y + 1 + $odd) & 1) ? "#" : "."}]
+            append r [expr {[heroAt $px $x $y] in $parts ? "#" : "."}]
         }
         lappend rows $r
     }
@@ -301,12 +298,10 @@ proc lineBytes {rows} {
 }
 
 # The frames of the hero: stand, the face down and up for the bob of a
-# walk, and a jump. Each frame has 3 sprites: the body, the yellow
-# checker, and the dark grey checker.
+# walk, and a jump. Each frame has 2 sprites: the body and the pole.
 proc heroShapes {} { lmap {b s} {11 0 12 0 10 0 11 2} { heroPixels $b $s } }
 proc heroFrames {} { lmap px [heroShapes] { heroFill $px } }
-proc heroYellow {} { lmap px [heroShapes] { heroChecker $px {s p} } }
-proc heroGrey {} { lmap px [heroShapes] { heroChecker $px {o p} 0 } }
+proc heroPole {} { lmap px [heroShapes] { heroLayer $px {p} } }
 
 # The frames of the flame: an oval of orange (the color of the sprite)
 # with light red tips. Its base is at row 20 and column 5; the game puts
@@ -317,8 +312,10 @@ set flameShapes {
     {......s..... .....ss..... ....sos..... ....ooo..... ...soooos... ...soooos... ....ooo..... .....o......}
     {....s....... ....os...... ...sooo..... ...ooooos... ....ooo..... .....o......}
 }
+# The edge pixels ("s") take the color of the flame: the color of the
+# face is in the shared slot.
 set flames [lmap f $flameShapes {
-    concat [lrepeat [expr {21 - [llength $f]}] ............] $f
+    string map {s o} [concat [lrepeat [expr {21 - [llength $f]}] ............] $f]
 }]
 
 # The light of a lamp: a disc, yellow in the middle and light red at the
@@ -329,11 +326,9 @@ proc haloArt {} {
     for {set y 0} {$y < 21} {incr y} {
         set r ""
         for {set x 0} {$x < 12} {incr x} {
-            # A gold core, then an ordered dither of gold and the clear
-            # pixels to the edge: the light fades with no hard ring.
+            # A solid gold disc.
             set d [expr {hypot(($x - 5.5) * 2, ($y - 10) * 1.0) / 11.0}]
-            set t [bay $x $y]
-            if {$d < 0.3 || ($d < 1.0 && $t > ($d - 0.3) / 0.7)} {
+            if {$d < 0.8} {
                 append r o
             } else {
                 append r .

@@ -191,8 +191,8 @@ proc cutPicture {pic {row0 3} {empty ""}} {
 # The sky is one ramp of colors for each stage of the night. Each row
 # of characters from 3 to 22 has a place on the ramp at its top and at
 # its foot: a line y of the row is at u between the two, and a pixel
-# takes the color of step floor(u + d), with d the threshold of the
-# Bayer matrix: an ordered dither from each color to the next. A row
+# takes the color of step floor(u + 0.5): each line has one color, and
+# the colors change in clean steps from line to line. A row
 # spans at most 3 steps: the background of the row is the first ("."),
 # then "a", then "c". The pattern of a row is the same in each stage;
 # only the colors change. Rows 12 to 22 hold one step each: the hills
@@ -230,7 +230,7 @@ proc skyRows {r} {
     for {set y 0} {$y < 8} {incr y} {
         set line ""
         for {set x 0} {$x < 4} {incr x} {
-            set v [expr {int(floor([skyU $r [expr {$y + 0.5}]] + [bay $x $y])) - $k}]
+            set v [expr {int(floor([skyU $r [expr {$y + 0.5}]] + 0.5)) - $k}]
             append line [string index ".ac" [expr {max(0, min(2, $v))}]]
         }
         lappend rows $line
@@ -273,8 +273,8 @@ proc skyColors {q r} {
 
 # Two ridges of hills, 128 wide pixels for a period, in 40 rows: a far
 # ridge in purple with a rose rim where the sky lights it, and a near
-# ridge in blue and black with a purple rim. Each goes darker down from
-# its top in an ordered dither.
+# ridge in blue with a purple rim. Each goes darker down from its top in
+# solid steps.
 proc ridge {x period amp phase base} {
     set t [expr {$x * 6.283185307 / $period}]
     expr {int(round($base - $amp * (0.55 * sin($t + $phase) + 0.3 * sin(3 * $t + 1.0 + $phase) + 0.15 * sin(5 * $t + 2.0))))}
@@ -290,20 +290,12 @@ proc farPic {} {
             if {$y >= $t2} {
                 # The near ridge: a purple rim, then blue. The town
                 # stands on the blue of its foot.
-                set d [expr {$y - $t2}]
-                set dd [bay $x $y]
-                if {$d < 1} {
-                    set c 4
-                } elseif {$d < 3} {
-                    set c [expr {$dd < 0.5 ? 4 : 6}]
-                } else {
-                    set c 6
-                }
+                set c [expr {$y - $t2 < 2 ? 4 : 6}]
             } elseif {$y >= $t1} {
                 # The far ridge in purple, with a rim of light red where
                 # the low sun lights it, and darker at its foot.
                 set d [expr {$y - $t1}]
-                set c [expr {$d < 1 ? 10 : ([bay $x $y] < ($d - 6) / 16.0 ? 6 : 4)}]
+                set c [expr {$d < 1 ? 10 : ($d < 14 ? 4 : 6)}]
             } else {
                 set c -1
             }

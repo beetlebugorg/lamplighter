@@ -204,19 +204,17 @@ proc graphics {} {
     set logoTabs [list lpat $bm(pat) lscr $bm(scr) lcol $bm(col)]
     array set bm $saved
     # The sprites at $D000: the body of the hero to the right (64 to 67)
-    # and to the left (68 to 71), the yellow checker (72 to 79), the dark
-    # grey checker (80 to 87), the flame (88 to 90), and the light of a lamp
-    # (91). The hulls of the boats are tables.
+    # and to the left (68 to 71), the pole to the right (72 to 75) and to
+    # the left (76 to 79), the flame (80 to 82), and the light of a lamp
+    # (83). The hulls of the boats are tables.
     set spr {}
     foreach f [heroFrames] { lappend spr {*}[spriteBytes $f] }
     foreach f [heroFrames] { lappend spr {*}[spriteBytes [mirrorFill $f]] }
-    foreach set [list [heroYellow] [heroGrey]] {
-        foreach f $set { lappend spr {*}[lineBytes $f] }
-        foreach f $set { lappend spr {*}[lineBytes [mirrorLine $f]] }
-    }
+    foreach f [heroPole] { lappend spr {*}[lineBytes $f] }
+    foreach f [heroPole] { lappend spr {*}[lineBytes [mirrorLine $f]] }
     foreach f $flames { lappend spr {*}[spriteBytes $f] }
     lappend spr {*}[spriteBytes [haloArt]]
-    if {[llength $spr] != 28 * 64} { error "the sprites need 28 blocks" }
+    if {[llength $spr] != 20 * 64} { error "the sprites need 20 blocks" }
     set hulls {}
     foreach w $boatWidths { lappend hulls {*}[lrange [hullBytes $w] 0 11] }
     set stageCols {}
@@ -230,17 +228,18 @@ proc graphics {} {
     set hiTables [list bscr $bm(scr) bcol $bm(col) lit $B(lit) litc $B(litCol) \
         skytab $B(skyTab) overpat $B(overPat) stages $stageCols]
     # The tables end at $C000.
-    # Small tables at $CA80, after the sprites that load at $C800, and in the free bytes at the ends of the
+    # Small tables at $C880, after the sprites that load at $C800, and in
+    # the free bytes at the ends of the
     # two screens: the CPU reads there too. The largest tables of the
     # list below $C000 that fit go after them, up to $D000.
     set addr(rank) 0xc3e8
     set addr(fade) 0xc7e8
-    set at 0xca80
+    set at 0xc880
     foreach {name bytes} $hiTables {
         set addr($name) $at
         incr at [llength $bytes]
     }
-    if {$at > 0xd000} { error "the tables at \$CA80 end at [format %04x $at]" }
+    if {$at > 0xd000} { error "the tables at \$C880 end at [format %04x $at]" }
     set sizes {}
     foreach {name bytes} $tables { lappend sizes [list $name [llength $bytes]] }
     foreach p [lsort -integer -decreasing -index 1 $sizes] {
