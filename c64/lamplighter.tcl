@@ -101,6 +101,10 @@ set ready 0
 set busy 0
 set barT 0
 set dk 0
+set cqR 0
+set cqC 0
+set cqE 0
+set cqCh 0
 set roofX 0
 set gt 0
 set gtNext 0
@@ -276,27 +280,32 @@ proc video {} {
     poke 53270 216
     poke 53280 0
     poke 53283 0
-    poke 53276 255
-    poke 53275 240
-    poke 53271 240
-    for {set j 0} {$j < 4} {incr j} {
-        poke [expr {-12245 + $j}] 7
-        poke [expr {-14340 + $j}] 47
+    # Sprite 0 is the pole of the hero: hires, in light grey, in front
+    # of the body in sprite 4. Sprites 5 to 7 are the halos, behind the
+    # bitmap and expanded.
+    poke 53276 254
+    poke 53275 224
+    poke 53271 224
+    poke 53291 3
+    for {set j 0} {$j < 3} {incr j} {
+        poke [expr {-12244 + $j}] 7
+        poke [expr {-14339 + $j}] 43
     }
-    poke 53285 0
+    poke 53285 11
     poke 53286 10
-    poke 53287 3
+    poke 53287 15
     poke 53288 8
     poke 53289 8
     poke 53290 8
-    poke 53277 252
+    poke 53277 236
     # The timer interrupt of the CIA off: no clock and no keyboard of
     # the KERNAL, and more time for each frame.
     poke 56333 127
     peek 56333
     fill -7360 128 0
-    poke -14344 32
-    poke -14343 44
+    poke -14344 44
+    poke -14340 32
+    poke -14343 40
     poke -14342 141
     poke -14341 142
     poke 53269 0
@@ -424,7 +433,7 @@ proc max0 {v} { return [expr {$v < 0 ? 0 : $v}] }
 # Turns on the sprites of the hero, the flame, and the boats.
 proc hull {} {
     global nboat glowOn
-    poke 53269 [expr {($nboat == 0 ? 3 : ($nboat == 1 ? 7 : 15)) | $glowOn}]
+    poke 53269 [expr {($nboat == 0 ? 19 : ($nboat == 1 ? 23 : 31)) | $glowOn}]
 }
 
 # The light of lit lamp k: sprite 4 to 7, a disc of dots twice as wide
@@ -433,12 +442,12 @@ proc hull {} {
 proc halo {k} {
     global lampS glowOn glowMsb
     set j [expr {$k - $lampS / 4}]
-    if {$j > 3} { return }
+    if {$j > 2} { return }
     set x [expr {8 * [colOf [peekw [expr {@Llamp@ + 4 * $k}]]] + 4}]
     set y [expr {8 * [rowOf [peekw [expr {@Llamp@ + 4 * $k + 2}]]] + 33}]
-    set bit [expr {16 << $j}]
-    poke [expr {-12280 + 2 * $j}] [expr {$x & 255}]
-    poke [expr {-12279 + 2 * $j}] $y
+    set bit [expr {32 << $j}]
+    poke [expr {-12278 + 2 * $j}] [expr {$x & 255}]
+    poke [expr {-12277 + 2 * $j}] $y
     if {$x > 255} { set glowMsb [expr {$glowMsb | $bit}] }
     set glowOn [expr {$glowOn | $bit}]
     hull
@@ -534,6 +543,25 @@ proc drawLedge {x0 y x1 ch} {
     for {set c [colOf $x0]} {$c < $e} {incr c} {
         cell $r $c [expr {$ch < 0 ? [bgCode $r $c] : $ch}]
     }
+}
+
+# A board that falls or comes back changes its cells in the frames
+# after the step, 2 cells in a frame, in place of the work of the
+# schedule: a step of the physics draws no cell. A new change ends the
+# change before it at once.
+proc crumbQ {x0 y x1 ch} {
+    global cqR cqC cqE cqCh
+    while {$cqC < $cqE} { crumbCell }
+    set cqR [rowOf $y]
+    set cqC [colOf $x0]
+    set cqE [colEnd $x1]
+    set cqCh $ch
+}
+
+proc crumbCell {} {
+    global cqR cqC cqCh
+    cell $cqR $cqC [expr {$cqCh < 0 ? [bgCode $cqR $cqC] : $cqCh}]
+    incr cqC
 }
 
 proc drawLedges {s} {
@@ -1027,7 +1055,9 @@ proc palCheck {} {
 # ---- The physics: one frame, as step of core/play.tcl ----
 
 proc enter {s x} {
-    global scene hx ride
+    global scene hx ride cqC cqE
+    set cqC 0
+    set cqE 0
     set scene $s
     set hx $x
     set ride -1
@@ -1170,10 +1200,10 @@ proc step {} {
         if {$crumb($k) > 0} {
             set t [expr {$crumb($k) + 1}]
             set crumb($k) $t
-            if {$t == 40} { drawLedge [peekw [expr {@Lcrm@ + $i}]] [peekw [expr {@Lcrm@ + $i + 2}]] [peekw [expr {@Lcrm@ + $i + 4}]] -1 }
+            if {$t == 40} { crumbQ [peekw [expr {@Lcrm@ + $i}]] [peekw [expr {@Lcrm@ + $i + 2}]] [peekw [expr {@Lcrm@ + $i + 4}]] -1 }
             if {$t > 220} {
                 set crumb($k) 0
-                drawLedge [peekw [expr {@Lcrm@ + $i}]] [peekw [expr {@Lcrm@ + $i + 2}]] [peekw [expr {@Lcrm@ + $i + 4}]] @board@
+                crumbQ [peekw [expr {@Lcrm@ + $i}]] [peekw [expr {@Lcrm@ + $i + 2}]] [peekw [expr {@Lcrm@ + $i + 4}]] @board@
             }
         }
         incr k
@@ -1248,28 +1278,30 @@ proc show {} {
     global f m x y
     set x [expr {$hx / 32 + 12}]
     set y [expr {($hy + 149) / 32 + 74}]
+    # The fill: 0 to stand, 1 and 2 for the bob of the face in a walk,
+    # 3 to jump. The outline: 0 to stand or walk, 1 to jump.
     set f 0
-    if {$vx > 8} {
-        set face 32
-        if {$ground} { set f [expr {1 + (($frames >> 2) & 3)}] }
-    } elseif {$vx < -8} {
-        set face 38
-        if {$ground} { set f [expr {1 + (($frames >> 2) & 3)}] }
+    if {$vx > 8} { set face 32 } elseif {$vx < -8} { set face 36 }
+    if {($vx > 8 || $vx < -8) && $ground} {
+        set f [expr {$frames & 4 ? 0 : 1 + (($frames >> 3) & 1)}]
     }
-    if {!$ground} { set f 5 }
-    poke -14344 [expr {$face + $f}]
+    if {!$ground} { set f 3 }
+    poke -14340 [expr {$face + $f}]
+    poke -14344 [expr {$face == 32 ? 44 + ($f == 3) : 46 + ($f == 3)}]
     if {($frames & 3) == 0} {
         incr flick
         if {$flick > 2} { set flick 0 }
-        poke -14343 [expr {44 + $flick}]
+        poke -14343 [expr {40 + $flick}]
         # The flame goes to gold in one frame of three.
         poke 53288 [expr {$flick == 1 ? 7 : 8}]
     }
     poke 53248 $x
     poke 53249 $y
-    poke 53251 [expr {$y - 18}]
-    set m [expr {$glowMsb | ($x >> 8)}]
-    if {$face == 32} { incr x 6 } else { incr x -4 }
+    poke 53256 $x
+    poke 53257 $y
+    poke 53251 [expr {$f == 3 ? $y - 20 : $y - 18}]
+    set m [expr {$glowMsb | ($x >> 8) | (($x >> 4) & 16)}]
+    if {$face == 32} { incr x 8 } else { incr x -4 }
     poke 53250 $x
     set m [expr {$m | (($x >> 7) & 2)}]
     if {$nboat > 0} {
@@ -1292,13 +1324,14 @@ proc show {} {
 proc rim {} {
     global hx hy rowAt c
     set c [peek [expr {-10240 + [lindex $rowAt [rowOf [expr {$hy + 160}]]] + [colOf $hx]}]]
-    poke 53287 [expr {($c & 7) == 7 ? 3 : 14}]
+    poke 53291 [expr {($c & 7) == 7 ? 3 : 14}]
 }
 
 # ---- A level ----
 
 # Plays level n: 1 when its gate is reached, 0 when the night falls.
 proc play {n} {
+    global cqC cqE
     global glowK glowC glowR glowP glowA starO jobs extra vf ready gt gtNext busy
     global level first last scene spawnS hx hy vx vy ground dark frames
     global lampsLit lampsAll lit msgT lvlAt lampAt tst tframe stage startDark shotLit shotStreet
@@ -1349,6 +1382,9 @@ proc play {n} {
             # The step had an event, or the frame had two steps on PAL:
             # the work of the schedule waits.
             set busy 0
+        } elseif {$cqC < $cqE} {
+            crumbCell
+            if {$cqC < $cqE} { crumbCell }
         } elseif {($t & 1) == 0} {
             if {$glowK >= 0} {
                 # 3 cells in each even frame: 4 frames for a row.
@@ -1430,14 +1466,17 @@ proc title {} {
     fill -9320 40 7
     at 24 2 3
     puts -nonewline "Lamplighter (C) 2026 Jeremy Collins"
-    poke -14344 32
-    poke -14343 44
+    poke -14344 44
+    poke -14343 40
+    poke -14340 32
     poke 53248 172
     poke 53249 206
-    poke 53250 178
+    poke 53256 172
+    poke 53257 206
+    poke 53250 180
     poke 53251 188
     poke 53264 0
-    poke 53269 3
+    poke 53269 19
     raster on @titletbl@
     if {$tst} { return }
     set p 0

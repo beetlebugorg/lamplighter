@@ -214,60 +214,103 @@ proc nearPicture {} {
 
 # ---- The sprites ----
 
-# The hero, as ui/view.tcl draws it, at 2/3 of its size: a flat black
-# hat wider than the head, a face, a cloak, and a pole from the hand up
-# past the hat, with the flame at its top. The hero has no legs: a walk
-# moves the bottom of the face up and down, as the bob of the main game,
-# and a jump stretches the hero, taller and narrower. "k" is the hat
-# (black), "o" the cloak (cyan, the nearest C64 color to the cloak of
-# the main game), and "s" the face and the pole (light red, the nearest
-# to the face and to the pole). The hero faces right; the pole leans out
-# in front.
-proc heroArt {faceTop faceBottom cloakL cloakR cloakTop {hem 0}} {
-    for {set y 0} {$y < 21} {incr y} { set row($y) [string repeat . 12] }
-    proc put {y x0 x1 c} {
-        upvar row row
-        for {set x $x0} {$x <= $x1} {incr x} { set row($y) [string replace $row($y) $x $x $c] }
+# The hero, as ui/view.tcl draws it, at 2/3 of its size, in two
+# sprites. The body is a multicolor sprite: the cloak ("o", the color of
+# the sprite, cyan), the face ("s", light red), and the hat ("k", dark
+# grey). The pole is a hires sprite in front of it, in light grey: a
+# line one pixel wide from the hand up past the hat, with the lean of
+# the line of the main game. The shapes are the rectangles of the main
+# game: the cloak 10 pixels wide and 10 rows high, the face 6 pixels
+# wide and 4 rows high over the top of the cloak, and the hat 14
+# pixels wide and 2 rows high on the face. Each shape has its middle at
+# pixel 13 of the 24 pixels, so a mirror about that pixel faces the
+# hero left with no shift. The hero has no legs: a walk moves the bottom
+# of the face up and down, and a jump stretches the hero 2 rows taller.
+set hatW 14
+
+# The pixels of the hero in hires columns 0 to 23: a dict of "x,y" to
+# o (cloak), s (face), k (hat), or p (pole).
+proc heroPixels {faceBottom stretch} {
+    global hatW
+    set px [dict create]
+    for {set y [expr {11 - $stretch}]} {$y <= 20} {incr y} {
+        for {set x 8} {$x <= 17} {incr x} { dict set px $x,$y o }
     }
-    # The cloak, with a hem that sways in a walk.
-    for {set y $cloakTop} {$y <= 20} {incr y} {
-        set l $cloakL; set r $cloakR
-        if {$y == 20 && $hem} { incr l $hem; incr r $hem }
-        put $y $l $r o
+    set ft [expr {8 - $stretch}]
+    for {set y $ft} {$y <= $faceBottom - $stretch} {incr y} {
+        for {set x 10} {$x <= 15} {incr x} { dict set px $x,$y s }
     }
-    # The shade of the cloak: the flame is in front, so the back column
-    # is a dither of the cloak and black, and the hem is black.
-    for {set y $cloakTop} {$y <= 20} {incr y} {
-        set l [expr {$y == 20 && $hem ? $cloakL + $hem : $cloakL}]
-        if {($y & 1) || $y == 20} { put $y $l $l k }
+    for {set x [expr {13 - $hatW / 2}]} {$x < 13 + $hatW / 2} {incr x} {
+        dict set px $x,[expr {$ft - 1}] k
+        dict set px $x,[expr {$ft - 2}] k
     }
-    # The face with an eye at the front, then the hat over it: a brim a
-    # column wider at each side, and a crown on the brim.
-    for {set y $faceTop} {$y <= $faceBottom} {incr y} { put $y $cloakL [expr {$cloakR - 2}] s }
-    put [expr {$faceTop + 1}] [expr {$cloakR - 2}] [expr {$cloakR - 2}] k
-    put [expr {$faceTop - 1}] [expr {$cloakL - 1}] [expr {$cloakR - 1}] k
-    put [expr {$faceTop - 2}] $cloakL [expr {$cloakR - 2}] k
-    # The pole: from the hand in the front half of the cloak up to row
-    # 3, one column out above the cloak, so it leans as in the main game.
-    for {set y 3} {$y <= 17} {incr y} {
-        set x [expr {$y < $cloakTop ? $cloakR : $cloakR - 1}]
-        put $y $x $x s
+    # The pole of the main game goes from 3 pixels in front of the
+    # middle, 4 above the feet, to 7 in front, 6 above the head: at 2/3,
+    # from (15, 17.3) to (17.7, 3.3).
+    for {set y [expr {3 - $stretch}]} {$y <= 17} {incr y} {
+        dict set px [expr {int(round(15 + (17.3 - $y) * 2.67 / 14))}],$y p
     }
+    return $px
+}
+
+# The multicolor rows of the body: a wide pixel takes the shape of its
+# left hires pixel; the pole is clear.
+proc heroFill {px} {
+    set rows {}
+    for {set y 0} {$y < 21} {incr y} {
+        set r ""
+        for {set c 0} {$c < 12} {incr c} {
+            set k [expr {2 * $c}],$y
+            set v [expr {[dict exists $px $k] ? [dict get $px $k] : "."}]
+            if {$v eq "p"} {
+                set k [expr {2 * $c + 1}],$y
+                set v [expr {[dict exists $px $k] ? [dict get $px $k] : "."}]
+                if {$v eq "p"} { set v . }
+            }
+            append r $v
+        }
+        lappend rows $r
+    }
+    return $rows
+}
+
+# The hires rows of the pole.
+proc heroLine {px} {
+    set rows {}
+    for {set y 0} {$y < 21} {incr y} {
+        set r ""
+        for {set x 0} {$x < 24} {incr x} {
+            append r [expr {[dict exists $px $x,$y] && [dict get $px $x,$y] eq "p" ? "#" : "."}]
+        }
+        lappend rows $r
+    }
+    return $rows
+}
+
+# The mirror of a sprite about pixel 13: wide pixel c goes to 12 - c,
+# and hires pixel x to 25 - x.
+proc mirrorFill {rows} { lmap r $rows { string range [string reverse "$r."] 0 11 } }
+proc mirrorLine {rows} { lmap r $rows { string range [string reverse "$r.."] 0 23 } }
+
+# The 63 bytes of a hires sprite from 21 rows of 24 pixels.
+proc lineBytes {rows} {
     set out {}
-    for {set y 0} {$y < 21} {incr y} { lappend out $row($y) }
+    foreach r $rows {
+        set v 0
+        foreach c [split $r ""] { set v [expr {($v << 1) | ($c eq "#")}] }
+        lappend out [expr {($v >> 16) & 255}] [expr {($v >> 8) & 255}] [expr {$v & 255}]
+    }
+    lappend out 0
     return $out
 }
 
-# The frames of the hero: idle, 4 of a walk (the bob of the face and
-# the sway of the hem), and a jump (taller and narrower).
+# The frames of the body: stand, the face down and up for the bob of a
+# walk, and a jump. The pole has a frame to stand and a frame to jump.
 proc heroFrames {} {
-    list \
-        [heroArt 8 11 4 8 12] \
-        [heroArt 8 12 4 8 12 1] \
-        [heroArt 8 11 4 8 12] \
-        [heroArt 8 10 4 8 12 -1] \
-        [heroArt 8 11 4 8 12] \
-        [heroArt 6 10 4 7 11]
+    lmap {b s} {11 0 12 0 10 0 11 2} { heroFill [heroPixels $b $s] }
+}
+proc heroLines {} {
+    lmap s {0 2} { heroLine [heroPixels 11 $s] }
 }
 
 # The frames of the flame: an oval of orange (the color of the sprite)

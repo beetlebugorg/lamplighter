@@ -200,14 +200,17 @@ proc graphics {} {
     foreach row [cutPicture [logoColors] 3 $e] { lappend logo {*}$row {*}[lrepeat [expr {40 - [llength $row]}] $e] }
     set logoTabs [list lpat $bm(pat) lscr $bm(scr) lcol $bm(col)]
     array set bm $saved
-    # The sprites: the hero to the right (32 to 37) and to the left (38
-    # to 43), the flame (44 to 46), and the light of a lamp (47). The
-    # hulls of the boats are tables.
+    # The sprites: the body of the hero to the right (32 to 35) and to
+    # the left (36 to 39), the flame (40 to 42), the light of a lamp
+    # (43), and the pole of the hero to the right (44, 45) and to the
+    # left (46, 47). The hulls of the boats are tables.
     set spr {}
     foreach f [heroFrames] { lappend spr {*}[spriteBytes $f] }
-    foreach f [heroFrames] { lappend spr {*}[spriteBytes [mirror $f]] }
+    foreach f [heroFrames] { lappend spr {*}[spriteBytes [mirrorFill $f]] }
     foreach f $flames { lappend spr {*}[spriteBytes $f] }
     lappend spr {*}[spriteBytes [haloArt]]
+    foreach f [heroLines] { lappend spr {*}[lineBytes $f] }
+    foreach f [heroLines] { lappend spr {*}[lineBytes [mirrorLine $f]] }
     set hulls {}
     foreach w $boatWidths { lappend hulls {*}[lrange [hullBytes $w] 0 11] }
     set stageCols {}
@@ -378,8 +381,14 @@ switch -- [lindex $argv 0] {
         exit [expr {[dict get $r status] ne "done" || ($start == 0 && ![string match "*level 1 lit*" [dict get $r out]])}]
     }
     -script {
+        # -script FILE ?LEVEL?: the script of the game, or of the demo
+        # from LEVEL, for tools that change it before a build.
         set f [open [lindex $argv 1] w]
-        puts -nonewline $f [script 0 0]
+        if {[llength $argv] > 2} {
+            puts -nonewline $f [script 0 0 1 [expr {[lindex $argv 2] - 1}] 0]
+        } else {
+            puts -nonewline $f [script 0 0]
+        }
         close $f
         exit
     }
