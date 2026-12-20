@@ -327,8 +327,8 @@ proc haloArt {} {
         set r ""
         for {set x 0} {$x < 12} {incr x} {
             # A solid gold disc.
-            set d [expr {hypot(($x - 5.5) * 2, ($y - 10) * 1.0) / 11.0}]
-            if {$d < 0.8} {
+            set d [expr {hypot(($x - 5.5) * 2, ($y - 10) * 1.0) / 10.5}]
+            if {$d < 0.95} {
                 append r o
             } else {
                 append r .

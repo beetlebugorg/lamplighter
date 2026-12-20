@@ -272,9 +272,9 @@ proc skyColors {q r} {
 # ---- The far hills ----
 
 # Two ridges of hills, 128 wide pixels for a period, in 40 rows: a far
-# ridge in purple with a rose rim where the sky lights it, and a near
-# ridge in blue with a purple rim. Each goes darker down from its top in
-# solid steps.
+# ridge in dark blue with a rose rim where the sky lights it, and a near
+# ridge in purple with a light blue rim, which goes to dark blue at its
+# foot. Each rim has a lighter luma than the colors on its two sides.
 proc ridge {x period amp phase base} {
     set t [expr {$x * 6.283185307 / $period}]
     expr {int(round($base - $amp * (0.55 * sin($t + $phase) + 0.3 * sin(3 * $t + 1.0 + $phase) + 0.15 * sin(5 * $t + 2.0))))}
@@ -288,14 +288,14 @@ proc farPic {} {
             set t1 [ridge $x 128 10 0.0 14]
             set t2 [ridge [expr {$x + 37}] 64 5 1.7 27]
             if {$y >= $t2} {
-                # The near ridge: a purple rim, then blue. The town
-                # stands on the blue of its foot.
-                set c [expr {$y - $t2 < 2 ? 4 : 6}]
+                # The near ridge: a light blue rim, purple, then blue.
+                # The town stands on the blue of its foot.
+                set c [expr {$y - $t2 < 1 ? 14 : ($y - $t2 < 7 ? 4 : 6)}]
             } elseif {$y >= $t1} {
-                # The far ridge in purple, with a rim of light red where
-                # the low sun lights it, and darker at its foot.
+                # The far ridge in dark blue, with a rim of light red
+                # where the low sun lights it.
                 set d [expr {$y - $t1}]
-                set c [expr {$d < 1 ? 10 : ($d < 14 ? 4 : 6)}]
+                set c [expr {$d < 1 ? 10 : 6}]
             } else {
                 set c -1
             }
@@ -388,35 +388,37 @@ proc townPic {} {
 
 # Each tile: its pattern, and the colors {a b c} for each of the 4 steps
 # of light: the dark, then the edge, the middle, and the heart of the
-# light of a lamp. The color RAM ("c") of steps 1, 2, and 3 is 9 or 2,
-# 10 or 8, and 7: the game reads the step of a cell from its color.
+# light of a lamp. The color RAM ("c") of steps 1, 2, and 3 is 10, 7,
+# and 1: the game reads the step of a cell from its color.
+# The surfaces to walk on are lighter than the town and the hills: mid
+# grey with a light grey top in the moon, and brighter near a lamp.
 set bmTiles {
     cobble  {{cccc aaca bbbb cbcc abaa abaa bbbb bbbb}
-             {{6 0 14} {2 0 9} {8 0 10} {10 9 7}}}
+             {{12 11 15} {15 11 10} {15 8 7} {7 15 1}}}
     cobble2 {{cccc acaa bbbb cccb aaab aaab bbbb bbbb}
-             {{6 0 14} {2 0 9} {8 0 10} {10 9 7}}}
+             {{12 11 15} {15 11 10} {15 8 7} {7 15 1}}}
     brick   {{cccb caab aaab bbbb cccc caaa aaaa bbbb}
-             {{11 0 6} {9 0 2} {2 0 8} {8 0 10}}}
+             {{12 0 15} {15 0 10} {15 8 7} {7 8 1}}}
     brick2  {{cccc caaa aaaa bbbb cccb caab aaab bbbb}
-             {{11 0 6} {9 0 2} {2 0 8} {8 0 10}}}
+             {{12 0 15} {15 0 10} {15 8 7} {7 8 1}}}
     ledge   {{cccc caca aaaa abab bbbb .bb. .b.. ....}
-             {{6 0 14} {2 0 9} {8 0 10} {10 9 7}}}
+             {{12 11 15} {15 11 10} {15 8 7} {7 15 1}}}
     board   {{cccc aaca acaa bbbb .... .... .... ....}
-             {{9 0 8} {9 0 2} {8 9 10} {8 9 7}}}
+             {{8 9 15} {8 9 10} {10 9 7} {7 8 1}}}
     water   {{cccc ac.a aaaa a.aa aaab abaa abbb bbbb}
-             {{6 0 14} {6 0 2} {6 0 10} {6 0 7}}}
+             {{6 0 14} {6 0 10} {6 0 7} {6 0 1}}}
     water2  {{cccc a.ac aaaa aa.a baaa aaba bbba bbbb}
-             {{6 0 14} {6 0 2} {6 0 10} {6 0 7}}}
+             {{6 0 14} {6 0 10} {6 0 7} {6 0 1}}}
     deep    {{aaab a.aa abbb bbab baab bbbb bbbb bbbb}
-             {{6 0 14} {6 0 9} {6 0 8} {6 0 7}}}
+             {{6 0 14} {6 0 10} {6 0 7} {6 0 1}}}
     deep2   {{abaa aaa. bbba babb bbab bbbb bbbb bbbb}
-             {{6 0 14} {6 0 9} {6 0 8} {6 0 7}}}
+             {{6 0 14} {6 0 10} {6 0 7} {6 0 1}}}
 }
 
 # The tiles over the backdrop: "." keeps the cell under the tile, and
 # "b" is black.
 set bmOver {
-    post    {.b.. .b.. .b.. .b.. .b.. .b.. .b.. .b..}
+    post    {.c.. .c.. .c.. .c.. .c.. .c.. .c.. .c..}
     gate    {b.b. b.b. b.b. b.b. b.b. b.b. b.b. b.b.}
     gatetop {bbbb b..b b.b. b.b. b.b. b.b. b.b. b.b.}
 }
@@ -454,8 +456,10 @@ proc bmBuild {} {
     }
     # The lamps and the springs cover their cells: the background shows
     # round them, and a ring of light round a lit lamp.
-    set C(lamp) [bmNew {.bb. bccb bccb abba .bb. .b.. .b.. .b..} 11 0 12]
-    set C(lampOn) [bmNew {abba bccb bccb abba abba .b.. .b.. .b..} 8 0 7]
+    # An unlit lamp has a light grey frame and dark glass; a lit lamp
+    # has white glass and a yellow ring.
+    set C(lamp) [bmNew {.bb. bccb bccb abba .bb. .b.. .b.. .b..} 12 15 11]
+    set C(lampOn) [bmNew {abba bccb bccb abba abba .b.. .b.. .b..} 7 15 1]
     set C(spring) [bmNew {.... cccc abba cccc abba cccc bbbb ....} 5 0 13]
     set C(fg) $bm(n)
     set B(lit) {}
@@ -472,7 +476,7 @@ proc bmBuild {} {
     }
     # The step of light of a color of the color RAM.
     set B(rank) [lrepeat 16 0]
-    foreach {col s} {9 1 2 1 10 2 8 2 7 3} { lset B(rank) $col $s }
+    foreach {col s} {10 1 7 2 1 3} { lset B(rank) $col $s }
     # The sky of each stage: for rows 3 to 22 the byte of the screen and
     # the color RAM.
     set B(skyTab) {}

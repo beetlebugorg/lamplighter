@@ -117,6 +117,47 @@ proc gameTable {{q 0}} {
     return $out
 }
 
+# The music of the night: a loop of 64 steps of 12 frames, a melody in
+# A minor on voice 2 and a bass on voice 3. In the melody, a note name
+# plays the note, "." holds it, and "-" ends it.
+set melody {
+    A4 . C5 . E5 . . . D5 . C5 . A4 . . -
+    G4 . A4 . C5 . D5 . E5 . . . . . . -
+    C5 . D5 . E5 . G5 . E5 . D5 . C5 . . -
+    A4 . G4 . E4 . G4 . A4 . . . . . . -
+}
+# The bass: a note each 8 steps.
+set bass {A2 F2 C3 G2 A2 F2 E2 A2}
+# The notes of the parts, from 2: 0 holds and 1 ends.
+proc musicNotes {} {
+    set names {}
+    foreach n [concat $::melody $::bass] {
+        if {$n ni {. -} && $n ni $names} { lappend names $n }
+    }
+    return $names
+}
+# The 64 bytes of the melody, then the 8 bytes of the bass.
+proc musicBytes {} {
+    set names [musicNotes]
+    set out {}
+    foreach n [concat $::melody $::bass] {
+        lappend out [expr {$n eq "." ? 0 : ($n eq "-" ? 1 : 2 + [lsearch $names $n])}]
+    }
+    return $out
+}
+# The SID value of each note, low byte then high byte, for the clock of
+# the NTSC C64 (1,022,727 Hz): a PAL C64 plays 4 % lower.
+proc musicFreqs {} {
+    set semi {C 0 D 2 E 4 F 5 G 7 A 9 B 11}
+    set out {0 0 0 0}
+    foreach n [musicNotes] {
+        set k [expr {[dict get $semi [string index $n 0]] + 12 * [string index $n 1] - 57}]
+        set v [expr {int(round(440.0 * pow(2, $k / 12.0) * 16777216 / 1022727.0))}]
+        lappend out [expr {$v & 255}] [expr {$v >> 8}]
+    }
+    return $out
+}
+
 # A raster table with only the start of a frame: the screen is off.
 proc blankTable {} { list 250 2 0 1 0 }
 
@@ -223,6 +264,7 @@ proc graphics {} {
         gametbl [gameTable] stagetbl [gameTable] \
         titletbl [titleTable] blanktbl [blankTable] pool [bmPool] \
         tblend {235 33 208 6 250 2 0 1 0} \
+        music [musicBytes] mfreq [musicFreqs] \
         msg1 [msgRow $msg1 2] msg2 [msgRow $msg2 6]]
     set hiTables [list bscr $bm(scr) bcol $bm(col) lit $B(lit) litc $B(litCol) \
         skytab $B(skyTab) overpat $B(overPat) stages $stageCols]

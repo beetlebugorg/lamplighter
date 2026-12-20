@@ -13,12 +13,13 @@ Night falls on a hill town, and you carry the last flame. Light each lamp of a s
 - A fall into the water puts you back at the start of the street, and the night comes a little closer.
 - When each lamp of a level is lit, the gate at the right of the last street opens. Walk through it to finish the level.
 - The score: 10 for each lamp, and a bonus at the gate for the light that is left.
-- Sound on the SID: a jump, a chime for a lamp, a splash, and a tune at the end of a level.
+- Sound on the SID: a calm loop of music in A minor on two voices, on the title and in the game, a jump, a chime for a lamp that takes the voice of the melody while it rings, a splash, and a tune at the end of a level.
 
 ## The look
 
 - A multicolor bitmap under a bar of text. A font of its own for the text. No character comes from the ROM of the C64.
 - The sky is a ramp of colors for each stage of the night, in clean bands of solid color. The stars come out as the night falls.
+- The layers have their own levels of brightness: the sky and the hills are dark, the town is black on dark blue, and the street and the ledges are mid grey with a light grey top. Each ridge has a rim that is lighter than the colors on its two sides. A lamp has a light grey post and frame; a lit lamp has white glass, a yellow ring, and a large halo.
 - Bricks and cobbles 2 cells wide, in blue moonlight, and red, orange, and yellow near a lamp.
 - A backdrop in two layers: a purple far ridge with a rim of light and a blue near ridge, and a town of black houses with gold windows on the foot of the near ridge. Each street shows the layers at its own place, and the hills move less than the roofs from one street to the next.
 - The water has glints that twinkle, and the light of a lamp flickers on the water under it. The flame flickers in 3 colors, and a new halo flashes white.
@@ -34,10 +35,11 @@ Night falls on a hill town, and you carry the last flame. Light each lamp of a s
 | Joystick in port 2, left and right | Walk |
 | Joystick up or fire | Jump. Hold it for a high jump. |
 | A and D | Walk |
-| W or Space | Jump |
+| CRSR RIGHT, and SHIFT with CRSR RIGHT (the arrow keys of VICE) | Walk right and left |
+| W, Space, or SHIFT with CRSR DOWN (the up arrow of VICE) | Jump |
 | Fire or Space | Start, and go on after the end of a level |
 
-The game reads the rows of the keyboard itself, so a jump while you walk works with the keys too. In VICE, the menu Settings, Input devices, Joystick maps the keys of the host to the joystick in port 2.
+The game reads the rows of the keyboard itself, so a jump while you walk works with the keys too. The C64 has two cursor keys: VICE sends the left arrow of the host as SHIFT and CRSR RIGHT, and the up arrow as SHIFT and CRSR DOWN, and the game reads them so. A joystick in port 1 shares the lines of the keyboard: while it is in use, the game reads only the joystick in port 2.
 
 ## Build
 

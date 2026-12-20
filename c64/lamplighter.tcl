@@ -77,6 +77,11 @@ set stage -1
 set bar -1
 set sfxT 0
 set chimeT 0
+# The next cell of the gate to draw in a job.
+set gateN 0
+# The frames to the next step of the music, and the offset of the step.
+set mT 1
+set mP 0
 set msb 0
 set face 64
 set fifth 0
@@ -150,6 +155,7 @@ set y 0
 set m 0
 set x 0
 set j 0
+set n 0
 set flick 0
 set by0 0
 set onF 0
@@ -258,7 +264,12 @@ proc over {r c ch} {
         incr oq
     }
     set oi [expr {-15360 + $oi}]
-    poke $oi [expr {[peek $oi] & 240}]
+    # A post is light grey in the color RAM; a gate is black.
+    if {$ch == @post@} {
+        poke [expr {$oi + 5120}] 15
+    } else {
+        poke $oi [expr {[peek $oi] & 240}]
+    }
     poke [expr {$oi - 1024}] $ch
 }
 
@@ -693,7 +704,7 @@ proc lightAll {k} {
 # with msg 1. The water
 # gives 8 with msg 2. 16 is the dither of a new stage of the night.
 proc job {} {
-    global jobs jobK msg rowAt glowK glowC glowR glowP glowA
+    global jobs jobK msg rowAt glowK glowC glowR glowP glowA gateN
     if {$jobs & 1} {
         set jobs [expr {$jobs & 62}]
         set o [expr {@Llamp@ + 4 * $jobK}]
@@ -709,11 +720,13 @@ proc job {} {
         set jobs [expr {$jobs & 60}]
         halo $jobK
     } elseif {$jobs & 4} {
-        set jobs [expr {($jobs & 56) | 32}]
-        gateColumn 0
-    } elseif {$jobs & 32} {
-        set jobs [expr {$jobs & 24}]
-        gateColumn 1
+        # A cell of the gate in each job: 8 jobs for the two columns.
+        gateCell [expr {$gateN & 1}] [expr {18 + ($gateN >> 1)}]
+        incr gateN
+        if {$gateN == 8} {
+            set gateN 0
+            set jobs [expr {$jobs & 56}]
+        }
     } elseif {$jobs & 8} {
         set jobs [expr {$jobs & 16}]
         say $msg
@@ -742,14 +755,17 @@ proc drawGate {} {
 # Column k of the gate, at column 37 + k of rows 18 to 21, over the
 # roofs of the backdrop. The top bar stays; the bars of an open gate go.
 proc gateColumn {k} {
+    for {set r 18} {$r < 22} {incr r} { gateCell $k $r }
+}
+proc gateCell {k r} {
     global scene last lampsLit lampsAll
     if {$scene != $last} { return }
     set c [expr {37 + $k}]
-    cell 18 $c [bgCode 18 $c]
-    over 18 $c @gatetop@
-    for {set r 19} {$r < 22} {incr r} {
-        cell $r $c [bgCode $r $c]
-        if {$lampsLit != $lampsAll} { over $r $c @gate@ }
+    cell $r $c [bgCode $r $c]
+    if {$r == 18} {
+        over $r $c @gatetop@
+    } elseif {$lampsLit != $lampsAll} {
+        over $r $c @gate@
     }
 }
 
@@ -994,6 +1010,54 @@ proc sfxHurt {} {
     set sfxT 12
 }
 
+# The music: a step each 12 frames. The chime of a lamp takes voice 2
+# from the melody while it rings.
+proc musicOn {} {
+    global mT mP
+    poke 54296 15
+    poke 54281 0
+    poke 54282 8
+    set mT 1
+    set mP 0
+}
+# A step goes in an odd frame: the light of a lamp and the effects go
+# in the even frames. The melody plays in the step, the bass in the
+# next frame.
+proc music {} {
+    global mT mP chimeT vf
+    incr mT -1
+    if {$mT == 11} {
+        if {($mP & 7) == 1} {
+            poke 54290 16
+            poke 54291 9
+            poke 54292 106
+            set f [expr {@mfreq@ + 2 * [peek [expr {@music@ + 64 + ($mP >> 3)}]]}]
+            poke 54286 [peek $f]
+            poke 54287 [peek [expr {$f + 1}]]
+            poke 54290 17
+        }
+        return
+    }
+    if {$mT > 0 || ($vf & 1) == 0} {
+        if {$mT < 0} { set mT 0 }
+        return
+    }
+    set mT 12
+    set n [peek [expr {@music@ + $mP}]]
+    if {$n && !$chimeT} {
+        poke 54283 64
+        if {$n > 1} {
+            poke 54284 40
+            poke 54285 105
+            set f [expr {@mfreq@ + 2 * $n}]
+            poke 54279 [peek $f]
+            poke 54280 [peek [expr {$f + 1}]]
+            poke 54283 65
+        }
+    }
+    set mP [expr {($mP + 1) & 63}]
+}
+
 proc soundTick {} {
     global sfxT chimeT
     if {$sfxT > 0} {
@@ -1005,6 +1069,7 @@ proc soundTick {} {
         if {$chimeT == 5} { sid freq 2 2093 }
         if {$chimeT == 0} { sid gate 2 0 }
     }
+    music
 }
 
 proc tune {up} {
@@ -1030,7 +1095,7 @@ proc tune {up} {
 # input runs to the right and jumps when the hero is slow, as at a wall.
 proc readInput {} {
     global inL inR inJ tst demo vx
-    global j k
+    global j k c n
     if {$tst || $demo} {
         # A demo of 2 stands still, for a picture.
         set inL 0
@@ -1039,17 +1104,34 @@ proc readInput {} {
         return
     }
     # The joystick in port 2, then the rows of the keyboard: A and W in
-    # row 1, D in row 2, and the space bar in row 7.
+    # row 1, D in row 2, and the space bar in row 7. The cursor keys are
+    # in row 0: CRSR RIGHT alone goes right, and with a SHIFT (row 1 or
+    # row 6) goes left; CRSR DOWN with a SHIFT is up, a jump. A joystick
+    # in port 1 pulls the lines of $DC01 low with no row on, and then the
+    # keyboard does not count.
     poke 56320 255
     set j [peek 56320]
+    set inL [expr {!($j & 4)}]
+    set inR [expr {!($j & 8)}]
+    set inJ [expr {($j & 17) != 17}]
+    if {[peek 56321] != 255} { return }
     poke 56320 253
     set k [peek 56321]
-    set inL [expr {($j & 4) == 0 || ($k & 4) == 0}]
-    set inJ [expr {($j & 17) != 17 || ($k & 2) == 0}]
+    if {!($k & 4)} { set inL 1 }
+    if {!($k & 2)} { set inJ 1 }
+    # n is 0 when a SHIFT is down: bit 7 of row 1, or bit 4 of row 6.
+    poke 56320 191
+    set n [expr {$k & ([peek 56321] << 3) & 128}]
+    poke 56320 254
+    set c [peek 56321]
+    if {!($c & 4)} {
+        if {$n} { set inR 1 } else { set inL 1 }
+    }
+    if {!($c & 128) && !$n} { set inJ 1 }
     poke 56320 251
-    set inR [expr {($j & 8) == 0 || ([peek 56321] & 4) == 0}]
+    if {!([peek 56321] & 4)} { set inR 1 }
     poke 56320 127
-    if {([peek 56321] & 16) == 0} { set inJ 1 }
+    if {!([peek 56321] & 16)} { set inJ 1 }
     poke 56320 255
 }
 
@@ -1539,7 +1621,7 @@ proc logoRows {} {
 # moves to the left, one pixel each frame, with the fine scroll of $D016
 # in row 23.
 proc title {} {
-    global tst demo frames
+    global tst demo frames vf
     blank
     poke 53269 0
     skyNow 0
@@ -1582,6 +1664,8 @@ proc title {} {
     set t 0
     while {1} {
         waitFrame
+        incr vf
+        music
         incr frames
         incr t
         set g [expr {($frames >> 2) & 3}]
@@ -1621,6 +1705,7 @@ proc message {col color} {
 for {set i 0} {$i < 64} {incr i} { set sin64($i) [lindex $sinTable $i] }
 video
 palCheck
+musicOn
 set going 1
 while {$going} {
     title
