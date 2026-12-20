@@ -166,14 +166,25 @@ proc blankTable {} { list 250 2 0 1 0 }
 
 # The raster table of the title: text in rows 0 to 2, the logo in the
 # bitmap in rows 3 to 6, text in rows 7 to 11 on bands of the dusk, the
-# hills, the town, and the cobbles in the bitmap in rows 12 to 22, then
-# text again: row 23 moves with the fine scroll of $D016.
+# hills, the town, and the cobbles in the copy of the characters of the
+# street at $F000 in rows 12 to 22, with the colors of stage 0, then text again: row 23
+# moves with the fine scroll of $D016.
 proc titleTable {} {
-    set out [list 30 0x11 0xd0 0x1b 30 0x18 0xd0 0x18 30 0x21 0xd0 0]
+    # $D011 and $D018 keep the values of lines 107 and 235 to the next
+    # frame, and $D023 the mid grey of line 227.
+    set out [list 30 0x21 0xd0 0]
     lappend out 75 0x11 0xd0 0x3b 107 0x11 0xd0 0x1b 107 0x21 0xd0 6
-    lappend out 131 0x21 0xd0 4 147 0x11 0xd0 0x3b 147 0x21 0xd0 10
-    lappend out 179 0x21 0xd0 6
-    lappend out 235 0x11 0xd0 0x1b 235 0x16 0xd0 16 243 0x16 0xd0 24 250 2 0 1 0
+    lappend out 131 0x21 0xd0 4
+    # The text of row 11 is hires, so $D022 of row 12 can come one row
+    # early.
+    lappend out 139 0x22 0xd0 10
+    lappend out 147 0x18 0xd0 0x1c 147 0x21 0xd0 [lindex [skyBands 0] 9]
+    foreach {l a b v} [lindex [chTable 0] 0] {
+        # The background of the water is the blue of the town here.
+        if {$l > 147 && $l < 235 && !($l == 227 && $a == 0x21)} { lappend out $l $a $b $v }
+    }
+    lappend out 235 0x18 0xd0 0x18
+    lappend out 235 0x16 0xd0 16 243 0x16 0xd0 24 250 2 0 1 0
     return $out
 }
 
@@ -283,7 +294,7 @@ proc graphics {} {
         stars $stars scroll [screenCodes $scrollText] \
         chars $CH(chars) {*}$logoTabs \
         gametbl [lrange $stgTabs 0 $stgL-1] stagetbl [lrange $stgTabs 0 $stgL-1] \
-        titletbl [titleTable] blanktbl [blankTable] pool [bmPool] \
+        titletbl [titleTable] pool [bmPool] \
         stgtabs $stgOut \
         sin [lmap v [sines] { expr {$v + 64}}] names $::nameTab nameoff $::nameOff \
         music [musicBytes] mflo [musicFreqs 0] mfhi [musicFreqs 1] \
@@ -336,6 +347,8 @@ proc graphics {} {
     for {set r 3} {$r < 23} {incr r} { if {[string match {*[ac]*} [skyRows $r]]} { set last [expr {max($last, $r)}] } }
     lappend map @skyDk@ [expr {4 * ($last - 2)}]
     lappend map @nbands@ [expr {$::hillRow - 2}]
+    # The blank table is the end of the table of the title.
+    set addr(blanktbl) [expr {$addr(titletbl) + [llength [titleTable]] - [llength [blankTable]]}]
     foreach name [array names addr] { lappend map @$name@ [signed $addr($name)] }
     # The tables of the light from code 0: lit + 4 * code + step.
     lappend map @litcB@ [signed [expr {$addr(litc) - 4 * $C(fg)}]]

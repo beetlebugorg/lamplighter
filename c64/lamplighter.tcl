@@ -1590,7 +1590,7 @@ proc play {n} {
     set startDark 0
     set stage [expr {min(5, $dark / 1000)}]
     setRange $stage
-    # The characters of the street: the title draws its bitmap on them.
+    # The characters of the street: the title draws its logo on them.
     copy -6144 @chars@ @nchars@
     set nq -1
     set frames 0
@@ -1709,9 +1709,10 @@ proc logoRows {} {
 proc title {} {
     global tst demo frames vf
     blank
-    poke 53269 0
-    skyNow 0
     clearRows 0 24
+    # A copy of the characters of the street at $F000 for rows 12 to
+    # 22: the logo takes the place of the first 24 at $E800.
+    copy -4096 @chars@ @nchars@
     logoRows
     at 7 2 1
     puts -nonewline "Night falls on a hill town, and you"
