@@ -18,12 +18,12 @@ Night falls on a hill town, and you carry the last flame. Light each lamp of a s
 ## The look
 
 - A multicolor bitmap under a bar of text. A font of its own for the text. No character comes from the ROM of the C64.
-- The sky is a ramp of colors for each stage of the night, with a raster color for each row and an ordered dither of 3 colors inside each row. The stars come out as the night falls.
+- The sky is a ramp of colors for each stage of the night, in clean bands of solid color. The stars come out as the night falls.
 - Bricks and cobbles 2 cells wide, in blue moonlight, and red, orange, and yellow near a lamp.
 - A backdrop in two layers: a purple far ridge with a rim of light and a blue near ridge, and a town of black houses with gold windows on the foot of the near ridge. Each street shows the layers at its own place, and the hills move less than the roofs from one street to the next.
 - The water moves and has glints, and the flame flickers.
-- The hero is a multicolor sprite in the style of the main game: a black hat with a brim and a crown, a face with an eye, a cloak with a shaded back, and a pole. It has a frame to stand, 4 frames of a walk, and a frame of a jump, to the left and to the right. The cloak is brighter in the light of a lamp.
-- A lit lamp has a halo sprite behind it, with a dither to its edge. Its light falls on the stone and the water near it, in yellow near the lamp and in red at the edge, and spreads over some frames.
+- The hero has the shapes of the main game: a cloak, a face, a flat black hat, and a pole, in a multicolor sprite and a hires sprite. It has a frame to stand, 2 frames of a walk, and a frame of a jump, to the left and to the right.
+- A lit lamp has a halo sprite behind it. Its light falls on the stone and the water near it, in yellow near the lamp and in red at the edge, and spreads over some frames.
 - The title has a logo in the bitmap, from white through gold and orange to brown, with a dither between the steps and a shadow, the town at dusk, and a line of text that moves one pixel at a time with the fine scroll of the VIC-II.
 - The screen fades to black and back between the streets and the levels.
 
@@ -66,8 +66,8 @@ The memory of the C64:
 | The tables to $BFFF | The levels, the layers of the backdrop, the logo, the hulls of the boats, the colors of the night, and the raster tables. |
 | $C000 | The code of each cell of the bitmap, which the VIC-II does not read. The font is here at the load. |
 | $C400 | The screen: the text of rows 0 to 2, and 2 colors for each cell of the bitmap. The VIC-II uses bank 3. |
-| $C800 | The sprites: the hero, the flame, and the light of a lamp. |
-| $CC00 | The tables of the colors of the codes, of the light, and of the stages of the night. |
+| $C800 | The last sprites at the load, then the tables of the colors of the codes, of the light, and of the stages of the night. |
+| $D000 | The sprites, in the RAM under the I/O: the hero, the flame, and the light of a lamp. The start copies them here from $C400, $C320, and $C800. |
 | $E000 | The bitmap, with the font in its first 800 bytes, and the sprites of the boats at $E340, in the RAM under the KERNAL. |
 
 ## Run in VICE

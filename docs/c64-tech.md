@@ -97,13 +97,13 @@ The game keeps the code of each cell in a "virtual screen" at $C000 that the VIC
 - Pictures: `shots/r2-before-after.png` in the tree of ztcl: the character set on the left, the bitmap on the right.
 - Prior art: the bitmap under a text bar with a split of $D011, and a table of cells in place of a read of the bitmap, are both known techniques of the C64.
 
-### An ordered dither in each row of the sky
+### Clean bands of color in the sky
 
-The sky is a ramp of colors for each stage of the night. Each row of the sky has a place on the ramp at its top and at its foot. The build fills each cell with a 4 by 4 Bayer matrix: the background of the row, then the color of the screen, then the color RAM. So the sky changes color 3 times in a row of 8 lines, with no hard edge. The rows from row 12 down have one color each, the background, so the roofs and the hills show the sky around their edges with no seam. The stars are the fourth color of the cells of the top rows: grey and then white as the night falls.
+The sky is a ramp of colors for each stage of the night. Each row of the sky has a place on the ramp at its top and at its foot. Each line of a row has one color: the background of the row, then the color of the screen, then the color RAM. So the sky changes color in clean steps from line to line, with no dither. The rows from row 12 down have one color each, the background, so the roofs and the hills show the sky around their edges with no seam. The stars are the fourth color of the cells of the top rows: grey and then white as the night falls.
 
-- Cost: 1 raster interrupt for each row of the sky, about 165 cycles each. A new stage writes the colors of 2 codes for each row, then changes the colors of the cells of the rows with a dither, a quarter of a row in each odd frame.
+- Cost: 1 raster interrupt for each change of the background from row to row, about 165 cycles each: 3 or 4 in a frame. A row with the color of the row above it has no entry in the raster table. A new stage writes its table in its own frame, then changes the colors of the cells of the rows, a quarter of a row in each odd frame.
 - Pictures: `shots/r2-level1.png` (dusk), `shots/r2-level3.png`, `shots/r2-night.png` (the last stage).
-- Prior art: ordered dither is a known technique. A dither of colors inside a cell, on top of a raster color for each row, is the common way to make a sky with more steps than the 16 colors.
+- Prior art: raster bars of color and a split of colors inside a cell are known techniques.
 
 ### A backdrop with a rim of light
 
@@ -119,9 +119,9 @@ A brick is 8 wide pixels: 2 cells. Each solid tile has 2 codes, one for the even
 - Cost: none in a frame. A street fills each row with the first code, then writes the second code in each odd column.
 - Pictures: `shots/r2-before-after.png`.
 
-### A soft halo
+### The halo
 
-The halo of a lamp is a multicolor sprite with a gold core and a light red ring. An ordered dither of the light red and the clear pixels goes from the ring to the edge, so the light fades with no hard edge. The halo is behind the bitmap: it shows only on the background and on the color of the screen.
+The halo of a lamp is a solid gold disc in an expanded sprite. The halo is behind the bitmap: it shows only on the background and on the color of the screen. Three lamps of a street can have a halo at a time.
 
 - Cost: none in a frame.
 
@@ -133,11 +133,21 @@ A lit lamp brightens the stone and the water near it, in yellow near the lamp an
 - Prior art: color writes from a table, spread over frames.
 - In the bitmap, the step of light of a cell comes from a read of its color RAM through a table: a cell only gets brighter.
 
-### The light on the hero
+### The hero
 
-The cloak of the hero is cyan on a cell of yellow light, and light blue in the dark: a read of the color RAM under the feet in one odd frame of 8.
+The hero has the shapes of the main game at 2/3 of its size: the cloak 10 pixels wide, the face 6 pixels wide, the flat hat of the first C64 version, and the pole with the lean of the main game. Each shape has its middle at pixel 13 of the sprite, so the mirror for the left has no shift. The hero is 2 sprites: a multicolor body (sprite 4) and a hires pole (sprite 0) in front of it. Each part has the solid color of the VIC-II that is nearest to the color of the main game in CIELAB:
 
-- Cost: about 200 cycles in one frame of 8.
+| Part | Main game | C64 | Distance |
+|---|---|---|---|
+| Cloak | teal | light blue | 30 |
+| Face | peach | light grey | 24 |
+| Pole | tan | mid grey | 27 |
+| Hat | near black | black | 16 |
+
+A try with a checker of two colors on each part came nearer (about 10), but the dither did not look clean. The hat goes dark grey in front of a cell with black, such as a house: a read of the screen under the hat in one odd frame of 8.
+
+- Cost: about 300 cycles in one frame of 8.
+- Pictures: `shots/r5-hero.png`: the main game, the first C64 version, r3, and r5, at 4 times the size.
 
 ## The compiler
 
@@ -174,7 +184,10 @@ Each try, with its result. A try stays only with a gain that is real and stable.
 | A HUD that draws in a frame of its own | Dropped at first: no gain while the KERNAL printed the HUD. The digits of the score with no print replaced it. |
 | 50 frames a second on PAL | Replaced: the target is the NTSC C64. The game now runs at 60 on NTSC, and PAL has two steps in each fifth frame. |
 | The writes of the raster table in the border | Kept: no step at the right edge of a band. |
-| The sprites in the RAM under the KERNAL, to free 1 KB at $C400 | Dropped: the `.prg` file loads in one block below $D000, so data above it needs a copy at the start. |
+| The sprites in the RAM under the KERNAL, to free 1 KB at $C400 | Replaced: the sprites load in free places below $D000, and the start copies them to the RAM under the I/O at $D000, with the I/O off for the copy. This freed about 1,100 bytes. |
+| A hero of 3 sprites: a multicolor body and 2 hires checkers | Dropped: nearer colors, but the owner found the dither too much. |
+| A dither in the sky, the ridges, and the halo | Dropped: the bands of solid color look cleaner. |
+| Two steps in each fifth frame on PAL, always | Replaced: the second step goes in the next frame when the first step ends more than 100 lines after line 250. |
 | The bar of the light with a divide in each call | Replaced: the bar moves one step with a compare, and at most one cell in a call. A step went from 2,340 to 1,550 cycles. |
 | A loop of the bands with local variables | Dropped: 5,700 cycles for 11 bands. A table for each stage replaced it. |
 | Static frames for procs that are not recursive | Kept: 3 %. |
@@ -183,6 +196,7 @@ Each try, with its result. A try stays only with a gain that is real and stable.
 | Tiles over the backdrop with a mask, the pixels under them from the code under them | Kept for the post and the gate. The lamps and the springs now cover their cells: the mask of a cell with 3 colors used about 700 bytes of code. |
 | A sky with a dither in all 20 rows | Dropped: the roofs and the hills showed notches where a cell of a layer met a cell of the dither. The rows under row 12 have one color each. |
 | The sky of the dusk to the ground behind the town | Dropped: the gaps between the houses were bars of light grey and yellow. The town now stands on the foot of the near hill. |
+| A raster write for each row of the sky | Replaced: one entry for each change of color. The worst frame of level 3 went from 60 to 56 units of 256 cycles on NTSC, and from 78 to 53 on PAL. |
 | A raster write for each row down to row 23 | Replaced: the rows under the near hill have one color, so the entry of row 16 holds to the end of the screen. A halo sprite on the line of a write made the write late, and a line of the old color showed across the screen. |
 | The colors of a new stage in a whole row of the sky in one frame | Replaced: 26,600 cycles in the worst frame. A quarter of a row in each call, and only the rows with a dither or a star: 16,900. |
 
