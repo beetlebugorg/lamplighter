@@ -13,6 +13,7 @@ Night falls on a hill town, and you carry the last flame. Light each lamp of a s
 - A fall into the water puts you back at the start of the street, and the night comes a little closer.
 - When each lamp of a level is lit, the gate at the right of the last street opens. Walk through it to finish the level.
 - The score: 10 for each lamp, and a bonus at the gate for the light that is left.
+- A moth comes to the light of a lamp and goes round it. A new halo twinkles white and gold.
 - Sound on the SID: a calm loop of music in A minor on two voices, on the title and in the game, a jump, a chime for a lamp that takes the voice of the melody while it rings, a splash, and a tune at the end of a level.
 
 ## The look

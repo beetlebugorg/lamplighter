@@ -82,6 +82,7 @@ set gateN 0
 # The frames to the next step of the music, and the offset of the step.
 set mT 1
 set mP 0
+set n0 0
 set msb 0
 set face 64
 set fifth 0
@@ -162,6 +163,11 @@ set onF 0
 set lampI 0
 set by1 0
 set glowOn 0
+# A moth round the last lit lamp: on or off, its centre, and its phase.
+set moth 0
+set mx0 0
+set my0 0
+set mph 0
 
 # The background of the water in the raster table of @gametbl@ and of
 # @stagetbl@.
@@ -183,7 +189,6 @@ ztcl::board::array bph 2
 ztcl::board::array bstep 2
 ztcl::board::array boatX 2
 ztcl::board::array boff 128
-ztcl::board::array sin64 64
 
 # The colors of the night: the sky and the border for each quarter of
 # the dark. A blue sky with an orange edge at dusk, black at night.
@@ -311,6 +316,13 @@ proc video {} {
     copy -12288 -15360 960
     copy -11328 -15584 192
     copy -11136 -14336 128
+    # A moth in blocks 84 and 85: two wings of light grey round a gold
+    # body, then the wings closed.
+    fill -11008 128 0
+    poke -11008 204
+    poke -11005 32
+    poke -10944 48
+    poke -10941 32
     poke 1 54
     poke 53272 24
     poke 648 196
@@ -482,15 +494,15 @@ proc max0 {v} { return [expr {$v < 0 ? 0 : $v}] }
 # 141 and 142. The pointers of the sprites are at $C7F8, the int -14344.
 # Turns on the sprites of the hero, the flame, and the boats.
 proc hull {} {
-    global nboat glowOn
-    poke 53269 [expr {($nboat == 0 ? 19 : ($nboat == 1 ? 23 : 31)) | $glowOn}]
+    global nboat glowOn moth
+    poke 53269 [expr {($nboat == 0 ? 19 : ($nboat == 1 ? 23 : 31)) | $glowOn | 8 * $moth}]
 }
 
 # The light of lit lamp k: sprite 4 to 7, a disc of dots twice as wide
 # and twice as high, behind the roofs and the stone. Each lamp of the
 # street has its own sprite.
 proc halo {k} {
-    global lampS glowOn glowMsb refl flashT flashJ
+    global lampS glowOn glowMsb refl flashT flashJ moth mx0 my0 nboat
     set j [expr {$k - $lampS / 4}]
     if {$j > 2} { return }
     set x [expr {8 * [colOf [peekw [expr {@Llamp@ + 4 * $k}]]] + 4}]
@@ -506,6 +518,15 @@ proc halo {k} {
     set c [expr {$x / 8}]
     set v [peek [expr {-15464 + $c}]]
     if {$v == @water@ || $v == @water@ + 1} { set refl($j) [expr {-9320 + $c}] }
+    # A moth comes to the light, in sprite 3 when no boat needs it: not
+    # expanded, gold and light grey.
+    if {$nboat < 2} {
+        set moth 1
+        set mx0 [expr {$x + 21}]
+        set my0 [expr {$y + 14}]
+        poke 53277 228
+        poke 53290 7
+    }
     hull
 }
 
@@ -720,10 +741,11 @@ proc job {} {
         set jobs [expr {$jobs & 60}]
         halo $jobK
     } elseif {$jobs & 4} {
-        # A cell of the gate in each job: 8 jobs for the two columns.
-        gateCell [expr {$gateN & 1}] [expr {18 + ($gateN >> 1)}]
+        # Half a cell of the gate in each job: the backdrop, then the
+        # bars. 16 jobs for the two columns.
+        gateCell [expr {($gateN >> 1) & 1}] [expr {18 + ($gateN >> 2)}] [expr {$gateN & 1}]
         incr gateN
-        if {$gateN == 8} {
+        if {$gateN == 16} {
             set gateN 0
             set jobs [expr {$jobs & 56}]
         }
@@ -755,14 +777,18 @@ proc drawGate {} {
 # Column k of the gate, at column 37 + k of rows 18 to 21, over the
 # roofs of the backdrop. The top bar stays; the bars of an open gate go.
 proc gateColumn {k} {
-    for {set r 18} {$r < 22} {incr r} { gateCell $k $r }
+    for {set r 18} {$r < 22} {incr r} {
+        gateCell $k $r 0
+        gateCell $k $r 1
+    }
 }
-proc gateCell {k r} {
+proc gateCell {k r bars} {
     global scene last lampsLit lampsAll
     if {$scene != $last} { return }
     set c [expr {37 + $k}]
-    cell $r $c [bgCode $r $c]
-    if {$r == 18} {
+    if {!$bars} {
+        cell $r $c [bgCode $r $c]
+    } elseif {$r == 18} {
         over $r $c @gatetop@
     } elseif {$lampsLit != $lampsAll} {
         over $r $c @gate@
@@ -772,7 +798,7 @@ proc gateCell {k r} {
 proc parts {s} {
     global blkAt flrAt crmAt boatAt lampAt sprAt
     global blkS blkE flrS flrE crmS crmE crmK boatS boatE lampS lampE sprS sprE nboat
-    global bph bstep boff sin64 by0 by1 onF lampI
+    global bph bstep boff by0 by1 onF lampI
     set n [expr {$s + 1}]
     set blkS [lindex $blkAt $s]
     set blkE [lindex $blkAt $n]
@@ -795,7 +821,7 @@ proc parts {s} {
         set bstep($k) [expr {16384 / [peekw [expr {@Lboat@ + $i + 8}]]}]
         set dx [expr {[peekw [expr {@Lboat@ + $i + 6}]] / 8}]
         for {set j 0} {$j < 64} {incr j} {
-            set boff([expr {64 * $k + $j}]) [expr {$dx * $sin64($j) / 8}]
+            set boff([expr {64 * $k + $j}]) [expr {$dx * ([peek [expr {@sin@ + $j}]] - 64) / 8}]
         }
         # The hull of the boat goes to block 141 + k, at $E340 in the
         # RAM under the KERNAL, after the font.
@@ -810,12 +836,16 @@ proc parts {s} {
 # The codes of the street, then the bitmap of rows 3 to 24, then the
 # tiles over the backdrop.
 proc drawStreet {} {
-    global scene nboat stage glowOn glowMsb roofX farX dark refl
+    global scene nboat stage glowOn glowMsb roofX farX dark refl moth
     fadeOut
     set roofX [expr {(20 * $scene) % 48}]
     set farX [expr {(8 * $scene) & 31}]
     skyNow [expr {min(5, $dark / 1000)}]
     set glowOn 0
+    set moth 0
+    poke 53277 236
+    poke 53290 8
+    poke -14341 142
     for {set j 0} {$j < 3} {incr j} { set refl($j) 0 }
     set glowMsb 0
     parts $scene
@@ -834,15 +864,26 @@ proc drawStreet {} {
 
 # ---- The bar at the top ----
 
+# Name k, of a level or a street, at a row and a column in a color.
+proc showName {r c col k} {
+    global rowAt
+    set d [expr {-15360 + [lindex $rowAt $r] + $c}]
+    set p [expr {@names@ + [peekw [expr {@nameoff@ + 2 * $k}]]}]
+    while {[peek $p]} {
+        poke $d [peek $p]
+        poke [expr {$d + 5120}] $col
+        incr d
+        incr p
+    }
+}
+
 proc hud {} {
     global level scene bar stage
     clearRows 0 1
     at 0 0 1
     puts -nonewline "LEVEL [expr {$level + 1}]"
-    at 0 9 7
-    levelName $level
-    at 1 0 3
-    streetName $scene
+    showName 0 9 7 $level
+    showName 1 0 3 [expr {@nlevels@ + $scene}]
     at 0 28 1
     puts -nonewline "SCORE 00000"
     showScore
@@ -1015,6 +1056,10 @@ proc sfxHurt {} {
 proc musicOn {} {
     global mT mP
     poke 54296 15
+    poke 54284 40
+    poke 54285 105
+    poke 54291 9
+    poke 54292 106
     poke 54281 0
     poke 54282 8
     set mT 1
@@ -1024,38 +1069,34 @@ proc musicOn {} {
 # in the even frames. The melody plays in the step, the bass in the
 # next frame.
 proc music {} {
-    global mT mP chimeT vf
+    global mT mP chimeT vf n0
     incr mT -1
     if {$mT == 11} {
         if {($mP & 7) == 1} {
+            set n0 [peek [expr {@music@ + 64 + ($mP >> 3)}]]
             poke 54290 16
-            poke 54291 9
-            poke 54292 106
-            set f [expr {@mfreq@ + 2 * [peek [expr {@music@ + 64 + ($mP >> 3)}]]}]
-            poke 54286 [peek $f]
-            poke 54287 [peek [expr {$f + 1}]]
+            poke 54286 [peek [expr {@mflo@ + $n0}]]
+            poke 54287 [peek [expr {@mfhi@ + $n0}]]
             poke 54290 17
         }
         return
     }
-    if {$mT > 0 || ($vf & 1) == 0} {
-        if {$mT < 0} { set mT 0 }
+    if {$mT > 0} { return }
+    if {!($vf & 1)} {
+        set mT 1
         return
     }
     set mT 12
-    set n [peek [expr {@music@ + $mP}]]
-    if {$n && !$chimeT} {
+    set n0 [peek [expr {@music@ + $mP}]]
+    set mP [expr {($mP + 1) & 63}]
+    if {$n0 && !$chimeT} {
         poke 54283 64
-        if {$n > 1} {
-            poke 54284 40
-            poke 54285 105
-            set f [expr {@mfreq@ + 2 * $n}]
-            poke 54279 [peek $f]
-            poke 54280 [peek [expr {$f + 1}]]
+        if {$n0 > 1} {
+            poke 54279 [peek [expr {@mflo@ + $n0}]]
+            poke 54280 [peek [expr {@mfhi@ + $n0}]]
             poke 54283 65
         }
     }
-    set mP [expr {($mP + 1) & 63}]
 }
 
 proc soundTick {} {
@@ -1067,7 +1108,12 @@ proc soundTick {} {
     if {$chimeT > 0} {
         incr chimeT -1
         if {$chimeT == 5} { sid freq 2 2093 }
-        if {$chimeT == 0} { sid gate 2 0 }
+        if {$chimeT == 0} {
+            sid gate 2 0
+            # The melody takes voice 2 back.
+            poke 54284 40
+            poke 54285 105
+        }
     }
     music
 }
@@ -1086,6 +1132,9 @@ proc tune {up} {
         sid note 3 e4 200
         sid note 3 c4 400
     }
+    # The bass takes voice 3 back.
+    poke 54291 9
+    poke 54292 106
 }
 
 # ---- The input ----
@@ -1418,7 +1467,7 @@ proc show {} {
     # A new halo flashes white for 6 frames, then goes to gold.
     if {$flashT > 0} {
         incr flashT -1
-        poke [expr {-12244 + $flashJ}] [expr {$flashT > 0 ? 1 : 7}]
+        poke [expr {-12244 + $flashJ}] [expr {$flashT & 1 ? 1 : 7}]
     }
     poke -14340 [expr {$face + $f}]
     poke -14344 [expr {$face + 8 + $f}]
@@ -1450,7 +1499,7 @@ proc show {} {
             set m [expr {$m | (($x >> 5) & 8)}]
         }
     }
-    poke 53264 $m
+    poke 53264 [expr {$m | ([peek 53264] & 8)}]
 }
 
 # The effects that wait for spare time, at the end of a frame, in each
@@ -1459,6 +1508,21 @@ proc show {} {
 # water: the background of the water rows goes from blue to light blue
 # and cyan. Under a lit lamp, the light on the water flickers with the
 # flame.
+# The moth goes round the lamp in a figure of 8, and its wings beat each
+# 2 frames. It moves only when the frame has time left: before line 150.
+proc mothStep {} {
+    global moth mx0 my0 mph frames x
+    if {!$moth} { return }
+    set x [expr {[peek 53266] | (([peek 53265] & 128) << 1)}]
+    if {$x > 150 && $x < 250} { return }
+    set mph [expr {($mph + 1) & 63}]
+    set x [expr {$mx0 - 16 + ([peek [expr {@sin@ + $mph}]] >> 2)}]
+    poke 53254 [expr {$x & 255}]
+    poke 53255 [expr {$my0 - 8 + ([peek [expr {@sin@ + ((2 * $mph + 16) & 63)}]] >> 3)}]
+    poke -14341 [expr {84 + (($frames >> 1) & 1)}]
+    poke 53264 [expr {([peek 53264] & 247) | (($x >> 5) & 8)}]
+}
+
 proc fx {} {
     global frames flick gt wG wS refl
     if {$frames & 3} { return }
@@ -1585,6 +1649,7 @@ proc play {n} {
         }
         soundTick
         fx
+        mothStep
         if {$msgT > 0} {
             incr msgT -1
             if {$msgT == 0} { clearRows 2 2 }
@@ -1702,7 +1767,6 @@ proc message {col color} {
 
 # ---- The start ----
 
-for {set i 0} {$i < 64} {incr i} { set sin64($i) [lindex $sinTable $i] }
 video
 palCheck
 musicOn

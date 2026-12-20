@@ -177,6 +177,9 @@ Each change below is in `ztcl::c64`, with a test in the tests of ztcl.
 | `incr` and an add of a constant or a variable to a variable in the memory of the variable | 5 % of the cycles: 10.43 to 9.90 million |
 | A multiply by a constant from 3 to 255 in a short routine | `12 * $q`: from about 800 to about 150 cycles |
 | `fill` and `copy` count in the Y register | 13 cycles for each byte of a fill, 18 of a copy: from about 35 |
+| The arrays and the static frames in the free RAM from $0334 to $07FF, out of the image | The 594 bytes of the arrays and the frames: the image holds only the code and the tables |
+| A left shift or a multiply by a power of two, by 1 to 7 bits: one check of the overflow, then 12 cycles a bit with the high byte in A; a right shift: 16 cycles a bit | In a profile of level 3: the left shifts 391,000 to 243,000 cycles, the right shifts 356,000 to 298,000 |
+| The line for a stop in 2 bytes of the zero page | 2 bytes and 2 cycles at each of 93 places: about 190 bytes |
 | The build computes an expression of constants; a `poke` of a simple value is one LDA, and a `poke` of two sides with no effect keeps the value on the stack of the 6502; a `fill` or a `copy` with a constant count needs no stack | About 1,500 bytes of code. A loop of 15 writes to a raster table: 3,903 to 2,464 cycles |
 
 - Prior art: each of these is a known technique of compilers. KickC puts the variables of a function that is not recursive in fixed memory and shares the memory of functions that are not live at one time. cc65 has static locals and an optimizer that follows the contents of the registers. Local value numbering and the multiply by a constant as shifts and adds are in the books on compilers.
@@ -195,7 +198,11 @@ Each try, with its result. A try stays only with a gain that is real and stable.
 | The sprites in the RAM under the KERNAL, to free 1 KB at $C400 | Replaced: the sprites load in free places below $D000, and the start copies them to the RAM under the I/O at $D000, with the I/O off for the copy. This freed about 1,100 bytes. |
 | A hero of 3 sprites: a multicolor body and 2 hires checkers | Dropped: nearer colors, but the owner found the dither too much. |
 | A dither in the sky, the ridges, and the halo | Dropped: the bands of solid color look cleaner. |
-| Moths, sparks as sprites, fog bands | Not done: the 8 sprites are in use on the street lines, and the code space has no room. The halo flash and the flame colors take the place of sparks. |
+| Moths, sparks as sprites, fog bands | Moths kept: a moth in sprite 3 goes round the last lit lamp when the street has fewer than 2 boats. It moves at the end of the frame, only before line 150. A new halo twinkles white and gold in place of sparks. Fog bands: not done, no code space. |
+| The gate in one job | Replaced: the last lamp of level 1 made a frame of 90 units on NTSC, which is late. The gate now draws half a cell in each job, in 16 jobs: 57 units. |
+| The music | A step of the melody is 477 cycles, the bass in the next frame 301, and the other frames 72. The steps go in the odd frames, and the light of a lamp in the even frames. |
+| Names as text in a switch of `puts` | Replaced: a table of screen codes and one proc that copies a name to the screen. This freed the bytes for the moth. |
+| A slide from street to street | Not done. A shift of 8 pixels of the bitmap costs about 80,000 cycles: 18 cycles for each byte with `copy`. A slide of only the street rows 17 to 24 needs 3,200 bytes for each 8 pixels: 57,600 cycles, more than 3 frames. A slide in 0.6 s needs 8 pixels in each frame. A character mode for the street, or VSP, is the way to it, and each needs a new layout of the memory. |
 | The effects in the frame of the move of the hero | Replaced: they made the worst frame of level 3 on NTSC 65 units. At the end of the frame, with the governor: 57. |
 | The cause of the slow second step on PAL | Measured with a fixed loop of 300 adds in VICE on PAL: 130 units of 256 cycles with no interrupt, 139 with 8 raster interrupts, 147 to 167 with 17, and 152 with 8 interrupts and 8 sprites on. The interrupts and the sprites take about 4,000 cycles of a frame, and all of them fall in the second step, which runs while the raster draws the screen. The compact raster table removed 9 of the interrupts. |
 | Two steps in each fifth frame on PAL, always | Replaced: the second step goes in the next frame when the first step ends more than 100 lines after line 250. |

@@ -145,15 +145,15 @@ proc musicBytes {} {
     }
     return $out
 }
-# The SID value of each note, low byte then high byte, for the clock of
+# The low or the high byte of the SID value of each note, for the clock of
 # the NTSC C64 (1,022,727 Hz): a PAL C64 plays 4 % lower.
-proc musicFreqs {} {
+proc musicFreqs {hi} {
     set semi {C 0 D 2 E 4 F 5 G 7 A 9 B 11}
-    set out {0 0 0 0}
+    set out {0 0}
     foreach n [musicNotes] {
         set k [expr {[dict get $semi [string index $n 0]] + 12 * [string index $n 1] - 57}]
         set v [expr {int(round(440.0 * pow(2, $k / 12.0) * 16777216 / 1022727.0))}]
-        lappend out [expr {$v & 255}] [expr {$v >> 8}]
+        lappend out [expr {$hi ? $v >> 8 : $v & 255}]
     }
     return $out
 }
@@ -264,7 +264,8 @@ proc graphics {} {
         gametbl [gameTable] stagetbl [gameTable] \
         titletbl [titleTable] blanktbl [blankTable] pool [bmPool] \
         tblend {235 33 208 6 250 2 0 1 0} \
-        music [musicBytes] mfreq [musicFreqs] \
+        sin [lmap v [sines] { expr {$v + 64}}] names $::nameTab nameoff $::nameOff \
+        music [musicBytes] mflo [musicFreqs 0] mfhi [musicFreqs 1] \
         msg1 [msgRow $msg1 2] msg2 [msgRow $msg2 6]]
     set hiTables [list bscr $bm(scr) bcol $bm(col) lit $B(lit) litc $B(litCol) \
         skytab $B(skyTab) overpat $B(overPat) stages $stageCols]
@@ -322,6 +323,7 @@ proc graphics {} {
     # The value of the fine scroll of row 23 in the table of the title.
     lappend map @scrollv@ [signed [expr {$addr(titletbl) + [llength [titleTable]] - 10}]]
     lappend map @gtsize@ [llength [gameTable]]
+    lappend map @nlevels@ $::nLevels
     lappend map @nstars@ [expr {[llength $stars] / 3}] @starsEnd@ [signed [expr {$addr(stars) + [llength $stars]}]] @farW@ $farW @nearW@ $nearW
     return [list $out $map]
 }
@@ -384,24 +386,22 @@ proc flat {} {
         append out "set ${k}At {[lmap v $A($k) {expr {2 * $v}}]}\n"
     }
     append out "set lvlAt {$lvlAt}\n"
-    append out [names levelName $levelNames]
-    append out [names streetName $streetNames]
-    return $out
-}
-
-# A proc that prints name n of a list: the subset has text only in puts.
-proc names {proc list} {
-    set out "proc $proc {n} {\n    switch \$n {\n"
-    set i 0
-    foreach name $list {
-        append out "        $i { puts -nonewline \"$name\" }\n"
-        incr i
+    # The names of the levels, then of the streets, as screen codes
+    # that end with a 0, and the offset of each name.
+    global nameTab nameOff nLevels
+    set nameTab {}
+    set nameOff {}
+    foreach name [concat $levelNames $streetNames] {
+        set o [llength $nameTab]
+        lappend nameOff [expr {$o & 255}] [expr {$o >> 8}]
+        lappend nameTab {*}[screenCodes $name] 0
     }
-    append out "    }\n}\n"
+    set nLevels [llength $levelNames]
     return $out
 }
 
-# The sine of 64 steps of a turn, times 64, for the boats.
+# The sine of 64 steps of a turn, times 64, for the boats and the moth:
+# the table "sin" holds each plus 64, from 0 to 128.
 proc sines {} {
     set out {}
     for {set i 0} {$i < 64} {incr i} {
@@ -418,7 +418,7 @@ proc script {tst frames {demo 0} {start 0} {dark 0} {street 0} {lit 0}} {
     set levelData [flat]
     lassign [graphics] gfx map
     set data "# The data of build.tcl.\nset tst $tst\nset demo $demo\nset tframe $frames\nset start $start\nset startDark $dark\nset shotStreet $street\nset shotLit $lit\n"
-    set lists "set sinTable {[sines]}\n$levelData$gfx"
+    set lists "$levelData$gfx"
     set game [string map $map $game]
     if {[regexp {@[a-zA-Z0-9]+@} $game m]} { error "no code for $m" }
     # The numbers go after the import, at the top of the game, and the
