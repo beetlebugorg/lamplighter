@@ -30,220 +30,105 @@ source [file join $root core levels.tcl]
 
 source [file join $here art.tcl]
 
+source [file join $here bitmap.tcl]
+
 # ---- The memory of the graphics ----
 #
-# The VIC-II reads bank 3: the screen at $C000, the sprites at $C400
-# (blocks 16 to 31), and the character set at $C800. The boats use
-# blocks 128 and 129 at $E000, in the RAM under the KERNAL: the CPU
-# writes there, and the VIC-II reads it. The tables (the layers of the
-# backdrop, the logo, the hulls of the boats, the frames of the water,
-# the colors of the night, and the raster tables) go at the top of the
-# RAM of the program, below $C000, and the stack of the program starts
-# below them. ztcl::board::data puts each part in place at the load.
-array set addr {screen 0xc000 sprites 0xc400 chars 0xc800}
-# The rows and the widths of the layers.
-set skyRows 10;  # rows 2 to 11
-set farRows 5;   # rows 12 to 16, a period of 32 columns
-set nearRows 5;  # rows 17 to 21, a period of 48 columns
-set farW [expr {32 + 40}]
-set nearW [expr {48 + 40}]
+# The VIC-II reads bank 3. The game keeps the code of each cell of the
+# screen at $C000; the VIC-II does not read it. The screen of the VIC-II
+# is at $C400: the screen codes of the text in rows 0 to 2, and the
+# colors of the cells of the bitmap in rows 3 to 24. The sprites are at
+# $C800 (blocks 32 to 47), and the boats at $E340 (blocks 141 and 142),
+# after the font.
+# The bitmap is at $E000, in the RAM under the KERNAL: the CPU writes
+# there, and the VIC-II reads it. Rows 0 to 2 of the bitmap are not on
+# the screen, so the font is there, at $E000: with $D018 = $18 the
+# characters and the bitmap start at $E000, and a split of the modes
+# is one write of $D011. The font loads at $C000, and the start copies
+# it to $E000. The tables go at the top of the RAM of the program,
+# below $C000.
+array set addr {vscreen 0xc000 sprites 0xc800}
 
-# The codes of the character set. A code that CHROUT writes for a
-# character of the text keeps its glyph; the tiles take the other codes.
-proc charset {} {
-    global font tiles solid C chars tileOf
-    set chars [lrepeat 2048 0]
-    set used {}
+# The rows and the widths of the layers.
+set farW 32
+set nearW 48
+
+# The font: the screen codes of the text, and the cells of the bar of
+# the light at codes 91 to 99. 100 codes, 800 bytes.
+proc fontBytes {} {
+    global font C
+    set chars [lrepeat 800 0]
     foreach {ch rows} $font {
         foreach code [glyphCodes $ch] {
-            setChar $code [glyphBytes $rows]
-            lappend used $code
+            set chars [lreplace $chars [expr {8 * $code}] [expr {8 * $code + 7}] {*}[glyphBytes $rows]]
         }
     }
-    lappend used 32
-    set free {}
-    for {set c 1} {$c < 256} {incr c} { if {$c ni $used} { lappend free $c } }
-    set C(free) $free
-    # The solid tiles take the last codes, in a run, and the cells of
-    # the bar take a run of 9 codes before them.
-    set nsolid [llength $solid]
-    set C(fg) [expr {256 - $nsolid}]
     for {set n 0} {$n <= 8} {incr n} {
-        set C(bar$n) [expr {$C(fg) - 9 + $n}]
-        setChar $C(bar$n) [barBytes $n]
+        set C(bar$n) [expr {91 + $n}]
+        set chars [lreplace $chars [expr {8 * (91 + $n)}] [expr {8 * (91 + $n) + 7}] {*}[barBytes $n]]
     }
-    set k $C(fg)
-    foreach t $solid {
-        set C($t) $k
-        setChar $k [mcBytes [dict get $tiles $t]]
-        incr k
-    }
-    set C(free) [lsearch -all -inline -not -exact [lmap c $C(free) { expr {$c < $C(bar0) ? $c : -1} }] -1]
-    foreach {t rows} $tiles {
-        if {$t in $solid} continue
-        set C($t) [take]
-        setChar $C($t) [mcBytes $rows]
-    }
-    set tileOf [dict create]
+    return $chars
 }
 
-proc take {} {
-    global C
-    if {![llength $C(free)]} { error "the character set is full" }
-    set c [lindex $C(free) 0]
-    set C(free) [lrange $C(free) 1 end]
-    return $c
-}
-
-proc setChar {code bytes} {
-    global chars
-    set chars [lreplace $chars [expr {8 * $code}] [expr {8 * $code + 7}] {*}$bytes]
-}
-
-# The code of a cut of a picture: the same 8 rows give the same code.
-# An empty cut is a space.
-proc tileCode {rows} {
-    global tileOf
-    if {[string map {. ""} [join $rows ""]] eq ""} { return 32 }
-    set key [join $rows ""]
-    if {![dict exists $tileOf $key]} {
-        set c [take]
-        setChar $c [mcBytes $rows]
-        dict set tileOf $key $c
-    }
-    return [dict get $tileOf $key]
-}
-
-# Cuts a picture of wide pixels into tiles: a list of rows of codes.
-proc cut {pic} {
-    set h [expr {[llength $pic] / 8}]
-    set w [expr {[string length [lindex $pic 0]] / 4}]
+# The stars in rows 3 to 9, from a fixed seed: the offset in the screen
+# and the code of each star, 3 bytes.
+proc starList {} {
+    global B
+    set seed 7
     set out {}
-    for {set r 0} {$r < $h} {incr r} {
-        set row {}
-        for {set c 0} {$c < $w} {incr c} {
-            set rows {}
-            for {set y 0} {$y < 8} {incr y} {
-                lappend rows [string range [lindex $pic [expr {8 * $r + $y}]] [expr {4 * $c}] [expr {4 * $c + 3}]]
-            }
-            lappend row [tileCode $rows]
-        }
-        lappend out $row
+    set seen {}
+    for {set k 0} {$k < 26} {incr k} {
+        set seed [expr {($seed * 1103 + 4271) % 9973}]
+        set r [expr {3 + $seed % 8}]
+        set c [expr {($seed / 7) % 40}]
+        set o [expr {40 * $r + $c}]
+        if {$o in $seen} continue
+        lappend seen $o
+        lappend out [expr {$o & 255}] [expr {$o >> 8}] [expr {$B(star) + $r - 3}]
     }
     return $out
 }
 
-# A layer: the codes of a picture of one period, repeated to the width,
-# with the dither on the empty cells of each first row of a band. The
-# bands start at the even rows of the screen. first is the screen row of
-# the top of the layer. The result is the codes, then the colors.
-proc layer {codes width first color} {
-    global C
-    set ch {}
-    set co {}
-    set period [llength [lindex $codes 0]]
-    set r $first
-    foreach row $codes {
-        for {set x 0} {$x < $width} {incr x} {
-            set code [lindex $row [expr {$x % $period}]]
-            lappend ch $code
-        }
-        incr r
-    }
-    return $ch
-}
-
-# The stars in rows 3 to 9, from a fixed seed: the screen offset and
-# the code of each star, 3 bytes. The game draws the dither of the
-# bands.
-proc sky {} {
-    global C stars
-    set seed 7
-    set pos {}
-    for {set k 0} {$k < 22} {incr k} {
-        set seed [expr {($seed * 1103 + 4271) % 9973}]
-        set r [expr {3 + $seed % 7}]
-        set c [expr {($seed / 7) % 40}]
-        if {$r % 2 == 0} { incr r }
-        dict set pos [expr {40 * $r + $c}] [expr {$k % 3 ? $C(star1) : $C(star2)}]
-    }
-    set ch {}
-    set co {}
-    set stars {}
-    for {set r 2} {$r < 12} {incr r} {
-        for {set c 0} {$c < 40} {incr c} {
-            set o [expr {40 * $r + $c}]
-            if {[dict exists $pos $o]} {
-                lappend ch [dict get $pos $o]
-                lappend stars [expr {$o & 255}] [expr {$o >> 8}] [dict get $pos $o]
-            } elseif {$r % 2 == 0 && $r >= 4} {
-                lappend ch $C(dither)
-            } else {
-                lappend ch 32
-            }
-        }
-    }
-    return $ch
-}
-
-# The colors of the bands for each of 6 stages of the night: the HUD,
-# then 10 bands of 2 rows from row 2, then the band of the water at
-# row 23. The last byte of a stage is the color of the stars. The sky
-# goes from the dark at the top to the glow of the town at the bottom.
-# Bands 0 to 3 have colors 0 to 7: the dither of the next band is in
-# the color of the cell, and a multicolor cell has only these colors.
-set stageColors {
-    {6 6 4 4 4 4 10 10 8 8 6 6}
-    {6 6 6 4 4 4 4 10 10 8 6 6}
-    {0 6 6 6 4 4 4 4 10 10 6 4}
-    {0 0 6 6 6 6 4 4 4 10 6 4}
-    {0 0 0 6 6 6 6 4 4 4 6 1}
-    {0 0 0 0 6 6 6 6 4 4 6 1}
-}
-# The color one step darker, for the fades: the index is the color.
+# The colors of the rows 3 to 23 of the sky for each stage, and the
+# color one step darker, for the fades: the index is the color.
 set darker {0 15 9 14 6 4 0 15 9 0 2 0 11 5 6 12}
 
-# The raster table of the street: {line register value} for each write.
-# The HUD is black. Each band sets the sky ($D021), and the last band
-# the blue of the water in rows 23 and 24. Line 250 sets the byte at
-# $02: the start of a frame for the game. $D022 is the shadow
-# of the stone and $D023 its edge, the same on each row, so a tile has
-# 3 tones and the sky: the light (the color of the cell), the shadow,
-# and the edge.
+# The raster table of the street for stage q of the night. Line 30
+# starts the text mode for rows 0 to 2 on black, and line 75 the
+# multicolor bitmap for rows 3 to 24 with the background of row 3. Each
+# row of the sky from row 4 to row 23 has its own background. Line 250
+# sets the byte at $02: the start of a frame for the game. Two lines of
+# the table are at least 8 lines apart: an interrupt takes 2.5 lines.
+# The backgrounds are the entries of rows 3 to hillRow, so the value of
+# row r is at 4 r + 3.
 proc gameTable {{q 0}} {
-    global stageColors
-    set c [lindex $stageColors $q]
-    set out [list 30 0x21 0xd0 0 30 0x22 0xd0 11 30 0x23 0xd0 0]
-    for {set k 0} {$k < 10} {incr k} {
-        lappend out [expr {51 + 8 * (2 + 2 * $k)}] 0x21 0xd0 [lindex $c $k]
+    set s [skyBands $q]
+    set out [list 30 0x11 0xd0 0x1b 30 0x21 0xd0 0]
+    lappend out 75 0x11 0xd0 0x3b 75 0x21 0xd0 [lindex $s 0]
+    # The rows under hillRow have the color of hillRow: the entry of
+    # hillRow holds to the end of the screen.
+    for {set r 4} {$r <= $::hillRow} {incr r} {
+        lappend out [expr {51 + 8 * $r}] 0x21 0xd0 [lindex $s [expr {$r - 3}]]
     }
-    lappend out 235 0x21 0xd0 [lindex $c 10] 250 2 0 1 0
+    lappend out 250 2 0 1 0
     return $out
 }
 
-# The light of a lamp on the stone, for 10 rows from 3 rows above the
-# lamp and 11 columns: yellow (7) near the lamp, red (2) further out,
-# and 0 for no light. The light falls more down than up.
-proc poolTable {} {
-    set out {}
-    for {set dy -3} {$dy < 7} {incr dy} {
-        for {set dx -5} {$dx <= 5} {incr dx} {
-            set d [expr {hypot($dx, $dy < 0 ? 1.5 * $dy : 0.8 * $dy)}]
-            lappend out [expr {$d <= 3.3 ? 7 : ($d <= 5.2 ? 2 : 0)}]
-        }
-    }
-    return $out
-}
+# A raster table with only the start of a frame: the screen is off.
+proc blankTable {} { list 250 2 0 1 0 }
 
-# The raster table of the title: a black sky over the logo, then bands.
+# The raster table of the title: text in rows 0 to 2, the logo in the
+# bitmap in rows 3 to 6, text in rows 7 to 16 on bands of the dusk, the
+# town and the cobbles in the bitmap in rows 17 to 22, then text again:
+# row 23 moves with the fine scroll of $D016.
 proc titleTable {} {
-    set out [list 30 0x21 0xd0 0 30 0x22 0xd0 8 30 0x23 0xd0 0]
-    foreach {line color} {115 6 131 6 147 4 163 4 179 10 195 10} {
-        lappend out $line 0x21 0xd0 $color $line 0x22 0xd0 $color
+    set out [list 30 0x11 0xd0 0x1b 30 0x21 0xd0 0]
+    lappend out 75 0x11 0xd0 0x3b 107 0x11 0xd0 0x1b
+    foreach {line color} {115 6 131 6 147 4 163 4 179 10} {
+        lappend out $line 0x21 0xd0 $color
     }
-    lappend out 227 0x21 0xd0 0 227 0x22 0xd0 14
-    # Row 23: 38 columns and the fine scroll, then 40 columns again.
-    lappend out 234 0x16 0xd0 16 243 0x16 0xd0 24 250 2 0 1 0
+    lappend out 187 0x11 0xd0 0x3b 195 0x21 0xd0 10 211 0x21 0xd0 8 227 0x21 0xd0 0
+    lappend out 235 0x11 0xd0 0x1b 235 0x16 0xd0 16 243 0x16 0xd0 24 250 2 0 1 0
     return $out
 }
 
@@ -261,7 +146,7 @@ set msg2 "The water put out the flame."
 
 # The text that moves in row 23 of the title, as screen codes that end
 # with a 0.
-set scrollText "LAMPLIGHTER FOR THE COMMODORE 64.   Light each lamp of a street, then walk through the gate before the night falls. Jump on the boats, and keep the flame out of the water.   Five levels and fourteen streets wait for you.          "
+set scrollText "LAMPLIGHTER FOR THE C64.   Light each lamp, then walk through the gate before the night falls.      "
 
 proc screenCodes {text} {
     set out {}
@@ -300,30 +185,41 @@ proc signed {a} { expr {$a > 32767 ? $a - 65536 : $a} }
 # The ztcl::board::data commands of the graphics, and the map of the
 # names of the codes for the script: @name@ in lamplighter.tcl.
 proc graphics {} {
-    global msg1 msg2 addr C chars far near tiles hero flames farW nearW stageColors darker stars scrollText boatWidths levelTables
-    charset
-    set far [layer [cut [farPicture]] $farW 12 14]
-    set near [layer [cut [nearPicture]] $nearW 17 15]
-    sky
-    set logo [cut [logoPicture LAMPLIGHTER]]
-    set logoBytes {}
-    foreach row $logo { lappend logoBytes {*}$row {*}[lrepeat [expr {40 - [llength $row]}] 32] }
-    # The sprites: the hero to the right (16 to 21) and to the left (22
-    # to 27), the flame (28 to 30), and the light of a lamp (31). The
+    global msg1 msg2 addr C B bm far near tiles hero flames farW nearW darker scrollText boatWidths levelTables
+    set fontB [fontBytes]
+    bmBuild
+    set stars [starList]
+    # The logo of the title, in gold with an orange foot and a black
+    # shadow, as cells of the bitmap.
+    # The logo has codes of its own, from 0, in tables of its own: the
+    # title shows no street, and the street no logo.
+    set saved [array get bm]
+    set bm(n) 0; set bm(pat) {}; set bm(scr) {}; set bm(col) {}; set bm(key) [dict create]
+    set e [bmNew {.... .... .... .... .... .... .... ....} 0 0 0]
+    set logo {}
+    foreach row [cutPicture [logoColors] 3 $e] { lappend logo {*}$row {*}[lrepeat [expr {40 - [llength $row]}] $e] }
+    set logoTabs [list lpat $bm(pat) lscr $bm(scr) lcol $bm(col)]
+    array set bm $saved
+    # The sprites: the hero to the right (32 to 37) and to the left (38
+    # to 43), the flame (44 to 46), and the light of a lamp (47). The
     # hulls of the boats are tables.
     set spr {}
     foreach f [heroFrames] { lappend spr {*}[spriteBytes $f] }
     foreach f [heroFrames] { lappend spr {*}[spriteBytes [mirror $f]] }
     foreach f $flames { lappend spr {*}[spriteBytes $f] }
     lappend spr {*}[spriteBytes [haloArt]]
-    set water {}
-    foreach t {water deep water2 deep2} { lappend water {*}[mcBytes [dict get $tiles $t]] }
     set hulls {}
     foreach w $boatWidths { lappend hulls {*}[lrange [hullBytes $w] 0 11] }
-    set tables [list {*}$levelTables far $far near $near logo $logoBytes waves $water hulls $hulls \
-        stages [concat {*}$stageColors] fade $darker stars $stars scroll [screenCodes $scrollText] \
-        gametbl [gameTable] stagetbl [concat {*}[lmap q {0 1 2 3 4 5} { gameTable $q }]] titletbl [titleTable] pool [poolTable] \
+    set stageCols {}
+    foreach q {0 1 2 3 4 5} { lappend stageCols {*}[lrange [skyBands $q] 0 [expr {$::hillRow - 3}]] }
+    set tables [list {*}$levelTables far $far near $near logo $logo hulls $hulls \
+        stars $stars scroll [screenCodes $scrollText] \
+        bpat $bm(pat) {*}$logoTabs \
+        gametbl [gameTable] stagetbl [gameTable] \
+        titletbl [titleTable] blanktbl [blankTable] pool [bmPool] \
         msg1 [msgRow $msg1 2] msg2 [msgRow $msg2 6]]
+    set hiTables [list bscr $bm(scr) bcol $bm(col) lit $B(lit) litc $B(litCol) \
+        skytab $B(skyTab) overpat $B(overPat) stages $stageCols]
     # The tables end at $C000.
     set total 0
     foreach {name bytes} $tables { incr total [llength $bytes] }
@@ -332,16 +228,35 @@ proc graphics {} {
         set addr($name) $at
         incr at [llength $bytes]
     }
+    puts stderr "tables: $total bytes from [format %04x [expr {0xc000 - $total}]]"
+    # Small tables at $CC00, after the sprites, and in the free bytes
+    # at the ends of the two screens: the CPU reads there too.
+    set addr(rank) 0xc3e8
+    set addr(fade) 0xc7e8
+    set at 0xcc00
+    foreach {name bytes} $hiTables {
+        set addr($name) $at
+        incr at [llength $bytes]
+    }
+    if {$at > 0xd000} { error "the tables at \$CC00 end at [format %04x $at]" }
     set out ""
-    foreach {name bytes} [concat [list chars $chars sprites $spr] $tables] {
+    foreach {name bytes} [concat [list vscreen $fontB sprites $spr rank $B(rank) fade $darker] $hiTables $tables] {
         append out "ztcl::board::data $addr($name) {$bytes}\n"
     }
     set map {}
-    foreach name [array names C] {
-        if {$name eq "free"} continue
-        lappend map @$name@ $C($name)
-    }
+    foreach name [array names C] { lappend map @$name@ $C($name) }
+    foreach name {sky star sky1 over empty} { lappend map @$name@ $B($name) }
+    # The calls of skyStep: two for each row down to the last row with a
+    # dither or a star. The stars are in rows 3 to 10.
+    set last 10
+    for {set r 3} {$r < 23} {incr r} { if {[string match {*[ac]*} [skyRows $r]]} { set last [expr {max($last, $r)}] } }
+    lappend map @skyDk@ [expr {4 * ($last - 2)}]
+    lappend map @nbands@ [expr {$::hillRow - 2}]
     foreach name [array names addr] { lappend map @$name@ [signed $addr($name)] }
+    # The tables of the light from code 0: lit + 4 * code + step.
+    lappend map @litB@ [signed [expr {$addr(lit) - 4 * $C(fg)}]]
+    lappend map @litcB@ [signed [expr {$addr(litc) - 4 * $C(fg)}]]
+    lappend map @overB@ [signed [expr {$addr(overpat) - 8 * $B(over)}]]
     # The value of the fine scroll of row 23 in the table of the title.
     lappend map @scrollv@ [signed [expr {$addr(titletbl) + [llength [titleTable]] - 10}]]
     lappend map @gtsize@ [llength [gameTable]]
@@ -433,14 +348,14 @@ proc sines {} {
     return $out
 }
 
-proc script {tst frames {demo 0} {start 0} {dark 0}} {
+proc script {tst frames {demo 0} {start 0} {dark 0} {street 0} {lit 0}} {
     global here
     set f [open [file join $here lamplighter.tcl]]
     set game [read $f]
     close $f
     set levelData [flat]
     lassign [graphics] gfx map
-    set data "# The data of build.tcl.\nset tst $tst\nset demo $demo\nset tframe $frames\nset start $start\nset startDark $dark\n"
+    set data "# The data of build.tcl.\nset tst $tst\nset demo $demo\nset tframe $frames\nset start $start\nset startDark $dark\nset shotStreet $street\nset shotLit $lit\n"
     append data "set sinTable {[sines]}\n"
     append data $levelData
     append data $gfx
@@ -469,6 +384,41 @@ switch -- [lindex $argv 0] {
         exit
     }
     -o { set out [lindex $argv 1] }
+    -shot {
+        # -shot LEVEL STREET DARK LIT OUT: the hero stands at the start
+        # of a street, for a picture; LIT 1 lights each lamp.
+        lassign [lrange $argv 1 end] level street dark lit out
+        set prg [ztcl::c64::build [script 0 0 2 [expr {$level - 1}] $dark $street $lit] -board c64]
+        set f [open $out wb]
+        puts -nonewline $f $prg
+        close $f
+        exit
+    }
+    -time {
+        # -time LEVEL ?DARK? OUT: the demo with a meter of the work of a
+        # frame. Timer A of CIA 2 runs free; the loop of play reads its
+        # high byte after the wait for the frame and at the end of the
+        # work. The largest difference, in units of 256 cycles, shows in
+        # place of the score. A frame that changes the street does not
+        # count.
+        lassign [lrange $argv 1 end] level dark out
+        set game [script 0 0 1 [expr {$level - 1}] $dark]
+        set map {
+            "    while \{1\} \{\n        waitFrame\n        if \{$gtNext"
+            "    poke 56580 255\n    poke 56581 255\n    poke 56590 17\n    set mx 0\n    while \{1\} \{\n        waitFrame\n        set m0 [peek 56581]\n        set glowOn0 [expr \{$glowK >= 0\}]\n        set ms $scene\n        if \{$gtNext"
+            "        if \{$r == 1\} \{ return 1 \}\n        if \{$r == 2\} \{ return 0 \}\n        if \{$tst"
+            "        set m1 [expr \{($m0 - [peek 56581]) & 255\}]\n        if \{$ms == $scene && $m1 > $mx\} \{\n            set mx $m1\n            poke -15323 [expr \{48 + $mx / 10\}]\n            poke -15322 [expr \{48 + $mx % 10\}]\n            poke -15326 [expr \{1 + $t\}]\n            poke -15325 [expr \{1 + $ready\}]\n            poke -15324 [expr \{48 + $r + 4 * $glowOn0\}]\n            poke -15321 [expr \{48 + $extra\}]\n        \}\n        if \{$r == 1\} \{ return 1 \}\n        if \{$r == 2\} \{ return 0 \}\n        if \{$tst"
+        }
+        set map [lmap x $map { subst -nocommands -novariables $x }]
+        set g2 [string map $map $game]
+        if {$g2 eq $game} { error "no loop of play to time" }
+        set g2 [string map [list "proc showScore \{\} \{\n" "proc showScore \{\} \{\n    return\n"] $g2]
+        set prg [ztcl::c64::build $g2 -board c64]
+        set f [open $out wb]
+        puts -nonewline $f $prg
+        close $f
+        exit
+    }
     -demo {
         # -demo ?LEVEL? ?DARK?: the demo starts at LEVEL with the night
         # at DARK, 0 to 5999.

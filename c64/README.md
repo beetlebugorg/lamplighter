@@ -17,14 +17,14 @@ Night falls on a hill town, and you carry the last flame. Light each lamp of a s
 
 ## The look
 
-- A character set of its own: a font for the text and multicolor tiles for the cobbles, the bricks, the ledges, the boards, the water, the springs, the gate, and the lamps. No character comes from the ROM of the C64.
-- A raster interrupt changes the colors of the background on 15 lines of each frame. The bar at the top is black. The sky has 10 bands from dusk to the ground, with a row of dots between two bands, so the colors go from one to the next with no hard edge. Each stage of the night has a raster table of its own.
-- The stone has three tones, with the light from the top left: the light of the cell, a grey shadow, and a black edge.
-- A backdrop in two layers: far hills in grey and a town of black roofs with gold windows, and the glow of the sky on the top of each roof. Each street shows the layers at its own place, and the hills move less than the roofs from one street to the next.
+- A multicolor bitmap under a bar of text. A font of its own for the text. No character comes from the ROM of the C64.
+- The sky is a ramp of colors for each stage of the night, with a raster color for each row and an ordered dither of 3 colors inside each row. The stars come out as the night falls.
+- Bricks and cobbles 2 cells wide, in blue moonlight, and red, orange, and yellow near a lamp.
+- A backdrop in two layers: a purple far ridge with a rim of light and a blue near ridge, and a town of black houses with gold windows on the foot of the near ridge. Each street shows the layers at its own place, and the hills move less than the roofs from one street to the next.
 - The water moves and has glints, and the flame flickers.
-- The hero is a multicolor sprite in the style of the main game: a black hat, a face, a cloak, and a pole. It has a frame to stand, 4 frames of a walk, and a frame of a jump, to the left and to the right. The cloak is brighter in the light of a lamp.
-- A lit lamp has a halo sprite behind it. Its light falls on the stone and the water near it, in yellow near the lamp and in red at the edge, and spreads over some frames.
-- The title has a logo of characters in gold and orange with a shadow, the town at dusk, and a line of text that moves one pixel at a time with the fine scroll of the VIC-II.
+- The hero is a multicolor sprite in the style of the main game: a black hat with a brim and a crown, a face with an eye, a cloak with a shaded back, and a pole. It has a frame to stand, 4 frames of a walk, and a frame of a jump, to the left and to the right. The cloak is brighter in the light of a lamp.
+- A lit lamp has a halo sprite behind it, with a dither to its edge. Its light falls on the stone and the water near it, in yellow near the lamp and in red at the edge, and spreads over some frames.
+- The title has a logo in the bitmap, from white through gold and orange to brown, with a dither between the steps and a shadow, the town at dusk, and a line of text that moves one pixel at a time with the fine scroll of the VIC-II.
 - The screen fades to black and back between the streets and the levels.
 
 ## Controls
@@ -56,7 +56,7 @@ The build writes `build/lamplighter.prg`. `-o FILE` writes another file. The `.p
 | `ztcl --allow file,channels,package --tclsh c64/build.tcl -demo ?LEVEL? ?DARK?` | Builds `build/lamplighter-demoLEVEL.prg`, which plays by itself with the input of `-check` from LEVEL (1 to 5). DARK (0 to 5999) starts the night later, as `build/lamplighter-demoLEVEL-night.prg`. |
 | `ztcl --allow file,channels,package --tclsh c64/build.tcl -script FILE` | Writes the whole script of the subset, with the data. `ztcl c64 check FILE` checks it. |
 
-`build.tcl` reads the levels of `core/levels.tcl` and changes them to tables of ints. It turns the text art of `art.tcl` into the bytes of the character set, the sprites, the backdrop, and the logo. The tables go in memory at the load with `ztcl::board::data`. Then it puts the data in front of `lamplighter.tcl` and compiles the script.
+`build.tcl` reads the levels of `core/levels.tcl` and changes them to tables of ints. It turns the text art of `art.tcl` into the sprites and the font. `bitmap.tcl` draws the sky, the hills, the town, the tiles, and the logo as pictures, and cuts them into the codes of the cells of the bitmap. The tables go in memory at the load with `ztcl::board::data`. Then it puts the data in front of `lamplighter.tcl` and compiles the script.
 
 The memory of the C64:
 
@@ -64,10 +64,11 @@ The memory of the C64:
 |---|---|
 | $0801 to the tables | The code, the static RAM, and the stack. The program turns the BASIC ROM off. |
 | The tables to $BFFF | The levels, the layers of the backdrop, the logo, the hulls of the boats, the colors of the night, and the raster tables. |
-| $C000 | The screen. The VIC-II uses bank 3. |
-| $C400 | The sprites: the hero, the flame, and the light of a lamp. |
-| $C800 | The character set. |
-| $E000 | The sprites of the boats, in the RAM under the KERNAL. |
+| $C000 | The code of each cell of the bitmap, which the VIC-II does not read. The font is here at the load. |
+| $C400 | The screen: the text of rows 0 to 2, and 2 colors for each cell of the bitmap. The VIC-II uses bank 3. |
+| $C800 | The sprites: the hero, the flame, and the light of a lamp. |
+| $CC00 | The tables of the colors of the codes, of the light, and of the stages of the night. |
+| $E000 | The bitmap, with the font in its first 800 bytes, and the sprites of the boats at $E340, in the RAM under the KERNAL. |
 
 ## Run in VICE
 
@@ -93,7 +94,7 @@ The first picture shows the title. The second shows the first street of Lantern 
 
 ## Differences from the main game
 
-- The street shows at 2/3 of its size, in the characters of the C64: 40 columns and 25 rows. A block, a ledge, a lamp, and the water are characters. The hero, the flame, the boats, and the light of the lamps are sprites. The edges of a part are on the grid of the characters, so a part can show up to 4 pixels from its place in the physics.
+- The street shows at 2/3 of its size, in cells of 4 by 8 pixels of the bitmap: 40 columns and 25 rows. A block, a ledge, a lamp, and the water are cells. The hero, the flame, the boats, and the light of the lamps are sprites. The edges of a part are on the grid of the characters, so a part can show up to 4 pixels from its place in the physics.
 - A street shows all at once, as in the main game, so the screen does not scroll.
 - The game has the hand levels only. It has no generator, no endless street, no picker, no stars, and no save.
 - The game has no pause and no touch input.

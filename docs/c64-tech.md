@@ -10,17 +10,17 @@ This page lists each technique of the C64 version of Lamplighter, with its cost 
 
 ## The budget of a frame
 
-The worst frame of play of each level, in a run of 60 seconds of the demo in VICE (`x64sc -ntsc`), against the 17,095 cycles of an NTSC frame:
+The worst frame of play of each level, in a run of 60 seconds of the demo in VICE (`x64sc -ntsc`), against the 17,095 cycles of an NTSC frame. The build `c64/build.tcl -time LEVEL DARK OUT` makes the demo with the meter of the CIA timer, and shows the worst frame in units of 256 cycles in place of the score:
 
 | Level | Worst frame | Work of the schedule in the frame |
 |---|---|---|
-| 1 Lantern Lane | 10,500 | None: the physics and the drawing |
-| 2 Mill Steps | 9,700 | The bar of the light |
-| 3 The Ford | 13,600 | None: the physics and the drawing |
-| 4 Bell Tower | 11,500 | None: the physics and the drawing |
-| 5 Hilltop | 13,100 | The bar of the light |
+| 1 Lantern Lane | 13,600 to 13,800 | A new stage of the night: the table of its colors |
+| 2 Mill Steps | 13,600 to 13,800 | A new stage of the night |
+| 3 The Ford | 16,600 to 16,900 | A new stage of the night |
+| 4 Bell Tower | 15,100 to 15,400 | A new stage of the night |
+| 5 Hilltop | 14,600 to 14,800 | The light of a lamp: 3 cells |
 
-A usual frame of play needs from 5,600 to 9,000 cycles. On PAL (`x64sc -pal`, 19,656 cycles in a frame) the worst frame is 17,400 cycles: a frame with two steps and a fall in the water. A frame with two steps does no work of the schedule.
+The bitmap costs no cycles in a usual frame, but the sky has more raster lines, and its jobs change more cells than the old character set. On PAL (`x64sc -pal`, 19,656 cycles in a frame) the frame with two steps of the physics is the largest: 20,700 cycles on level 3, so one frame in some seconds is late on PAL. Level 5 needs 12,800 to 13,100 cycles on PAL. The numbers of NTSC come from a build with one more raster line than the last build.
 
 ## The frame
 
@@ -74,7 +74,7 @@ The build makes 6 raster tables, one for each stage of the night. A new stage gi
 
 ## The raster interrupt
 
-The game has 13 raster interrupts in each frame: line 30 for the top bar, 10 bands of the sky, line 235 for the ground, and line 250 for the flag of the frame.
+The game has 16 raster interrupts in each frame: line 30 for the text of the top bar, line 75 for the bitmap and the color of row 3, one line for each row of the sky from row 4 to row 16, and line 250 for the flag of the frame.
 
 The first handler took the interrupt two lines before the line of a write. It read the table through a pointer in the zero page, waited for the line before, waited 15 cycles more, and wrote. Each interrupt used about 250 cycles: 3,250 cycles in each frame.
 
@@ -87,9 +87,41 @@ The handler now works one interrupt ahead. Each interrupt loads the register and
 
 ## The look
 
-### Three tones for each material
+### A multicolor bitmap under a text bar
 
-The multicolor characters have 3 colors of their own: $D022 is dark grey for the shadow and the far hills, $D023 is black for the edges, and the color RAM gives the light of each cell. The light comes from the top left. The cobbles, the bricks, the ledges, and the boards have a lit top, a grey side, and a black edge.
+Rows 0 to 2 are text, and rows 3 to 24 are a multicolor bitmap. $D018 is $18 in both modes: the screen at $C400, and the characters and the bitmap at $E000. So the change of mode at line 75 is one write of $D011. The font is the first 800 bytes of the bitmap, under the rows of text. Each cell of the bitmap has 3 colors of its own and the background, in place of 1 color and 3 shared colors in a multicolor character set.
+
+The game keeps the code of each cell in a "virtual screen" at $C000 that the VIC-II does not read. A code is 8 bytes of a pattern, a byte of the screen, and a color, from tables that the build makes. A change of a cell copies the 8 bytes to the bitmap and writes the 2 colors. The bitmap is under the KERNAL, so the CPU reads the codes, not the bitmap.
+
+- Cost: none in a usual frame. 8 bytes of a copy and 2 writes for each cell that changes: about 300 cycles. A street draws all 880 cells of the bitmap while the screen is off.
+- Pictures: `shots/r2-before-after.png` in the tree of ztcl: the character set on the left, the bitmap on the right.
+- Prior art: the bitmap under a text bar with a split of $D011, and a table of cells in place of a read of the bitmap, are both known techniques of the C64.
+
+### An ordered dither in each row of the sky
+
+The sky is a ramp of colors for each stage of the night. Each row of the sky has a place on the ramp at its top and at its foot. The build fills each cell with a 4 by 4 Bayer matrix: the background of the row, then the color of the screen, then the color RAM. So the sky changes color 3 times in a row of 8 lines, with no hard edge. The rows from row 12 down have one color each, the background, so the roofs and the hills show the sky around their edges with no seam. The stars are the fourth color of the cells of the top rows: grey and then white as the night falls.
+
+- Cost: 1 raster interrupt for each row of the sky, about 165 cycles each. A new stage writes the colors of 2 codes for each row, then changes the colors of the cells of the rows with a dither, a quarter of a row in each odd frame.
+- Pictures: `shots/r2-level1.png` (dusk), `shots/r2-level3.png`, `shots/r2-night.png` (the last stage).
+- Prior art: ordered dither is a known technique. A dither of colors inside a cell, on top of a raster color for each row, is the common way to make a sky with more steps than the 16 colors.
+
+### A backdrop with a rim of light
+
+The far ridge is purple with a rim of light red where the low sun lights it, and darker at its foot. The near ridge is blue, and the town stands on its foot: the background of the rows under the near ridge is the same blue, so a gap between two houses shows the hill and not the sky. The houses are black, with a warm rim on the roofs, lit windows in gold with an orange frame, and some dark windows. The build cuts the pictures into cells and puts each color in the slot of the cell with the nearest color.
+
+- Cost: none in a frame. 155 codes of the 256.
+- Pictures: `shots/r2-level3.png`.
+
+### Bricks and cobbles across two cells
+
+A brick is 8 wide pixels: 2 cells. Each solid tile has 2 codes, one for the even columns and one for the odd columns, and the rows of bricks are offset by half a brick. Each tile has 4 steps of light, each with its own 3 colors: the moon in blue, then red, orange, and yellow near a lamp.
+
+- Cost: none in a frame. A street fills each row with the first code, then writes the second code in each odd column.
+- Pictures: `shots/r2-before-after.png`.
+
+### A soft halo
+
+The halo of a lamp is a multicolor sprite with a gold core and a light red ring. An ordered dither of the light red and the clear pixels goes from the ring to the edge, so the light fades with no hard edge. The halo is behind the bitmap: it shows only on the background and on the color of the screen.
 
 - Cost: none in a frame.
 
@@ -99,6 +131,7 @@ A lit lamp brightens the stone and the water near it, in yellow near the lamp an
 
 - Cost: about 1,300 cycles in an even frame for 40 frames after a lamp.
 - Prior art: color writes from a table, spread over frames.
+- In the bitmap, the step of light of a cell comes from a read of its color RAM through a table: a cell only gets brighter.
 
 ### The light on the hero
 
@@ -126,6 +159,7 @@ Each change below is in `ztcl::c64`, with a test in the tests of ztcl.
 | `incr` and an add of a constant or a variable to a variable in the memory of the variable | 5 % of the cycles: 10.43 to 9.90 million |
 | A multiply by a constant from 3 to 255 in a short routine | `12 * $q`: from about 800 to about 150 cycles |
 | `fill` and `copy` count in the Y register | 13 cycles for each byte of a fill, 18 of a copy: from about 35 |
+| The build computes an expression of constants; a `poke` of a simple value is one LDA, and a `poke` of two sides with no effect keeps the value on the stack of the 6502; a `fill` or a `copy` with a constant count needs no stack | About 1,500 bytes of code. A loop of 15 writes to a raster table: 3,903 to 2,464 cycles |
 
 - Prior art: each of these is a known technique of compilers. KickC puts the variables of a function that is not recursive in fixed memory and shares the memory of functions that are not live at one time. cc65 has static locals and an optimizer that follows the contents of the registers. Local value numbering and the multiply by a constant as shifts and adds are in the books on compilers.
 
@@ -146,5 +180,10 @@ Each try, with its result. A try stays only with a gain that is real and stable.
 | Static frames for procs that are not recursive | Kept: 3 %. |
 | The value numbers of A and of the memory | Kept: 2.3 % and 1,103 bytes. A first version that followed only A gave 0.1 %. |
 | A multiply by a constant as an inline chain of doubles and adds | Replaced by the short routine: the inline chain added 289 bytes for a small gain. |
+| Tiles over the backdrop with a mask, the pixels under them from the code under them | Kept for the post and the gate. The lamps and the springs now cover their cells: the mask of a cell with 3 colors used about 700 bytes of code. |
+| A sky with a dither in all 20 rows | Dropped: the roofs and the hills showed notches where a cell of a layer met a cell of the dither. The rows under row 12 have one color each. |
+| The sky of the dusk to the ground behind the town | Dropped: the gaps between the houses were bars of light grey and yellow. The town now stands on the foot of the near hill. |
+| A raster write for each row down to row 23 | Replaced: the rows under the near hill have one color, so the entry of row 16 holds to the end of the screen. A halo sprite on the line of a write made the write late, and a line of the old color showed across the screen. |
+| The colors of a new stage in a whole row of the sky in one frame | Replaced: 26,600 cycles in the worst frame. A quarter of a row in each call, and only the rows with a dither or a star: 16,900. |
 
 No technique on this page is new. Each one has prior art in the public notes on the VIC-II, in KickC and cc65, or in the books on compilers.

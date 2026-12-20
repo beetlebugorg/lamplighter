@@ -78,7 +78,7 @@ set bar -1
 set sfxT 0
 set chimeT 0
 set msb 0
-set face 16
+set face 32
 set fifth 0
 set extra 0
 set pal 0
@@ -107,6 +107,21 @@ set gtNext 0
 set glowR 0
 set glowP 0
 set glowH 0
+# The bitmap: the table of the sky of the stage, the offsets of the
+# backdrop, and the temporaries of blitRows and skyRow.
+set sk 0
+set farX 0
+set bi 0
+set be 0
+set bb 0
+set bk 0
+set bo 0
+set oi 0
+set ou 0
+set ob 0
+set op 0
+set oq 0
+set oe 0
 
 # The temporaries of step, show, and readInput: globals are faster than
 # locals on the 6502.
@@ -135,7 +150,6 @@ set glowMsb 0
 
 ztcl::board::array lit 64
 ztcl::board::array crumb 32
-ztcl::board::array dith 5
 # The boats of the street: the phase in 1/16384 of a swing, the step of
 # the phase in a frame, the x0 of now, and the offset for each of 64
 # steps of the swing.
@@ -152,11 +166,15 @@ set rowAt {0 40 80 120 160 200 240 280 320 360 400 440 480 520 560 600 640 680 7
 
 # ---- The screen ----
 #
-# The VIC-II reads bank 3: the screen at $C000 (the int -16384), the
-# sprites at $C400, and the character set at $C800. The color RAM at
-# $D800 is the int -10240. The raster table at @gametbl@ sets the colors
-# of the bands. build.tcl puts the code of each tile and the address of
-# each table in place of a name between two @ marks.
+# The VIC-II reads bank 3. The code of each cell is at $C000 (the int
+# -16384); the VIC-II does not read it. The screen of the VIC-II is at
+# $C400 (-15360): the text of rows 0 to 2, and the colors of the cells
+# of the bitmap in rows 3 to 24. The bitmap is at $E000 (-8192), and the
+# font of the text in its rows 0 to 2. The color RAM at $D800 is the int
+# -10240. The sprites are at $C800. The raster table at @gametbl@ sets
+# the modes and the colors of the rows. build.tcl puts the code of each
+# tile and the address of each table in place of a name between two @
+# marks.
 
 # The KERNAL prints at a row and a column: the row, the column, the
 # pointer to the line, and the length of the line.
@@ -164,19 +182,64 @@ proc at {row col color} {
     global rowAt
     poke 214 $row
     poke 211 $col
-    set p [expr {-16384 + [lindex $rowAt $row]}]
+    set p [expr {-15360 + [lindex $rowAt $row]}]
     poke 209 [expr {$p & 255}]
     poke 210 [expr {$p >> 8}]
     poke 213 39
     poke 646 $color
 }
 
-# Puts the character ch with a color at a row and a column.
-proc cell {row col ch color} {
+# Puts the code ch at a row and a column, and draws the cell.
+proc cell {row col ch} {
     global rowAt
     set i [expr {[lindex $rowAt $row] + $col}]
     poke [expr {-16384 + $i}] $ch
-    poke [expr {-10240 + $i}] $color
+    blitCell $i
+}
+
+# Draws cell i from its code: the 8 bytes of its pattern to the bitmap,
+# and its colors to the screen and the color RAM. The codes of the sky
+# of row r have the colors of that row in the stage of the night.
+proc blitCell {i} {
+    set k [peek [expr {-16384 + $i}]]
+    copy [expr {-8192 + 8 * $i}] [expr {@bpat@ + 8 * $k}] 8
+    poke [expr {-15360 + $i}] [peek [expr {@bscr@ + $k}]]
+    poke [expr {-10240 + $i}] [peek [expr {@bcol@ + $k}]]
+}
+
+# Draws the rows r0 to r1 of the bitmap from their codes.
+proc blitRows {r0 r1} {
+    global rowAt bi be
+    set bi [lindex $rowAt $r0]
+    set be [expr {[lindex $rowAt $r1] + 40}]
+    while {$bi < $be} {
+        blitCell $bi
+        incr bi
+    }
+}
+
+# Puts a tile with clear pixels over cell i of row r: the pixels of the
+# cell under it stay where the tile is clear. The pixels of the tile
+# are "b", black. The CPU cannot read the bitmap under the KERNAL, so
+# the pixels under the tile come from the pattern of the code under it.
+proc over {r c ch} {
+    global rowAt oi ou ob op oq oe
+    set oi [expr {[lindex $rowAt $r] + $c}]
+    set ou [expr {@bpat@ + 8 * [peek [expr {-16384 + $oi}]]}]
+    set ob [expr {-8192 + 8 * $oi}]
+    set op [expr {@bpat@ + 8 * $ch}]
+    set oq [expr {@overB@ + 8 * $ch}]
+    set oe [expr {$ob + 8}]
+    while {$ob < $oe} {
+        poke $ob [expr {([peek $ou] & [peek $oq]) | [peek $op]}]
+        incr ob
+        incr ou
+        incr op
+        incr oq
+    }
+    set oi [expr {-15360 + $oi}]
+    poke $oi [expr {[peek $oi] & 240}]
+    poke [expr {$oi - 1024}] $ch
 }
 
 proc cellAt {row col} {
@@ -189,7 +252,7 @@ proc clearRows {r0 r1} {
     global rowAt
     set o [lindex $rowAt $r0]
     set n [expr {[lindex $rowAt $r1] + 40 - $o}]
-    fill [expr {-16384 + $o}] $n 32
+    fill [expr {-15360 + $o}] $n 32
     fill [expr {-10240 + $o}] $n 1
 }
 
@@ -206,8 +269,10 @@ proc rowOf {y} { return [expr {min(24, ($y + 1536) / 256)}] }
 proc video {} {
     poke 1 54
     poke 56576 [expr {[peek 56576] & 252}]
-    poke 53272 2
-    poke 648 192
+    # The font from $C000 to $E000: rows 0 to 2 of the bitmap.
+    copy -8192 -16384 800
+    poke 53272 24
+    poke 648 196
     poke 53270 216
     poke 53280 0
     poke 53283 0
@@ -216,7 +281,7 @@ proc video {} {
     poke 53271 240
     for {set j 0} {$j < 4} {incr j} {
         poke [expr {-12245 + $j}] 7
-        poke [expr {-15364 + $j}] 31
+        poke [expr {-14340 + $j}] 47
     }
     poke 53285 0
     poke 53286 10
@@ -229,79 +294,91 @@ proc video {} {
     # the KERNAL, and more time for each frame.
     poke 56333 127
     peek 56333
-    fill -8192 128 0
-    poke -15368 16
-    poke -15367 28
-    poke -15366 128
-    poke -15365 129
+    fill -7360 128 0
+    poke -14344 32
+    poke -14343 44
+    poke -14342 141
+    poke -14341 142
     poke 53269 0
 }
 
-# Turns the screen off and on: bit 4 of $D011. Bit 7 is the high bit of
-# the line of the raster interrupt, and stays 0.
-proc blank {} { poke 53265 [expr {[peek 53265] & 111}] }
-proc unblank {} { poke 53265 [expr {([peek 53265] & 127) | 16}] }
+# Turns the screen off: a raster table with no write of $D011, and bit 4
+# of $D011 at 0. A raster table with the modes turns it on again.
+proc blank {} {
+    raster on @blanktbl@
+    poke 53265 11
+}
 
 # ---- The colors of the night ----
 
-# Sets the colors of the bands of the raster table to stage q of the
-# night, dim steps darker.
-proc bands {q dim} {
-    set s [expr {@stages@ + 12 * $q}]
-    set e [expr {$s + 11}]
-    set t [expr {@gametbl@ + 15}]
+# The table of the colors of the sky of stage q: the byte of the screen
+# and the color RAM of rows 3 to 22, at sk + 2 r. skyNow also gives
+# the codes of the sky and the stars of each row these colors.
+proc skyNow {q} {
+    global sk
+    set sk [expr {@skytab@ + 40 * $q - 6}]
+    for {set r 3} {$r < 23} {incr r} { skyCodes $r }
+}
+
+# The codes of the sky and the star of row r take the colors of the
+# stage at sk.
+proc skyCodes {r} {
+    global sk bo bk bb
+    set bo [expr {$sk + 2 * $r}]
+    set bk [peek $bo]
+    set bb [peek [expr {$bo + 1}]]
+    poke [expr {@bscr@ + @sky@ - 3 + $r}] $bk
+    poke [expr {@bscr@ + @star@ - 3 + $r}] $bk
+    poke [expr {@bcol@ + @sky@ - 3 + $r}] $bb
+    poke [expr {@bcol@ + @star@ - 3 + $r}] $bb
+}
+
+# Sets the backgrounds of the rows of the raster table at @gametbl@ to
+# stage q of the night, dim steps darker.
+proc bands {q dim} { bandsTo @gametbl@ $q $dim }
+
+# The backgrounds of a raster table: rows 3 to hillRow (build.tcl).
+proc bandsTo {tb q dim} {
+    set s [expr {@stages@ + @nbands@ * $q}]
+    set e [expr {$s + @nbands@}]
+    set t [expr {$tb + 15}]
     while {$s != $e} {
         set c [peek $s]
-        for {set d 0} {$d < $dim} {incr d} { set c [peek [expr {@fade@ + $c}]] }
+        if {$dim} {
+            for {set d 0} {$d < $dim} {incr d} { set c [peek [expr {@fade@ + $c}]] }
+        }
         poke $t $c
         incr s
         incr t 4
     }
 }
 
-# The dither rows at the top of bands 1 to 4 take the color of the band
-# above: a fill of the color RAM of a row when that color changes.
-proc dither {} {
-    global dith
-    global gt
-    set t [expr {$gt + 15}]
-    set o -10080
-    for {set k 1} {$k < 5} {incr k} {
-        set c [peek $t]
-        if {$dith($k) != $c} {
-            set dith($k) $c
-            fill $o 40 [expr {8 + $c}]
+# The colors of a stage of the night on the cells of the sky of row r:
+# the cells with a code of the sky or a star.
+proc skyRow {r h} {
+    global rowAt bi be bk bb
+    if {$h == 0} { skyCodes $r }
+    set bi [expr {-16384 + [lindex $rowAt $r] + $h}]
+    set be [expr {$bi + 10}]
+    while {$bi < $be} {
+        if {[peek $bi] < @sky1@} {
+            poke [expr {$bi + 1024}] $bk
+            poke [expr {$bi + 6144}] $bb
         }
-        incr t 4
-        incr o 80
+        incr bi
     }
 }
 
-# One row of the dither in each call, for the jobs: 1 after row 4.
-proc ditherRow {} {
-    global dith dk gt
+# A quarter of a row of the sky in each call, for the jobs: 1 after the last
+# row with a dither or a star. The rows under it are one color, the
+# background of the row, and need no change of a cell.
+proc skyStep {} {
+    global dk
+    skyRow [expr {3 + $dk / 4}] [expr {10 * ($dk & 3)}]
     incr dk
-    set c [peek [expr {$gt + 11 + 4 * $dk}]]
-    if {$dith($dk) != $c} {
-        set dith($dk) $c
-        fill [expr {-10160 + 80 * $dk}] 40 [expr {8 + $c}]
-    }
-    if {$dk < 4} { return 0 }
+    if {$dk < @skyDk@} { return 0 }
     set dk 0
     return 1
-}
-
-# The stars come out with the night: the color of each star.
-# 8 stars in each call, from starO, in the color starC; starO is 0 at
-# the end.
-proc starStep {} {
-    global starO starC
-    set e [expr {min(@starsEnd@, $starO + 24)}]
-    while {$starO != $e} {
-        poke [expr {-10240 + [peekw $starO]}] $starC
-        incr starO 3
-    }
-    if {$starO == @starsEnd@} { set starO 0 }
 }
 
 # A fade out: 3 steps darker, then the screen goes off.
@@ -317,22 +394,24 @@ proc fadeOut {} {
             set gt @gametbl@
             set gtNext 0
         }
-        dither
         waitFrames 2
     }
     blank
     poke 53269 0
 }
 
-# A fade in from the dark to stage q.
+# A fade in from the dark to stage q: the raster table with the modes
+# turns the screen on.
 proc fadeIn {q} {
+    global gt gtNext
     bands $q 3
-    dither
-    unblank
+    waitFrame
+    raster on @gametbl@
+    set gt @gametbl@
+    set gtNext 0
     for {set d 2} {$d >= 0} {incr d -1} {
         waitFrames 3
         bands $q $d
-        dither
     }
 }
 
@@ -340,8 +419,8 @@ proc max0 {v} { return [expr {$v < 0 ? 0 : $v}] }
 
 # ---- The sprites ----
 
-# The hero is in block 16 to 27, the flame in 28 to 30, and the boats in
-# 128 and 129. The pointers of the sprites are at $C3F8, the int -15368.
+# The hero is in block 32 to 43, the flame in 44 to 46, and the boats in
+# 141 and 142. The pointers of the sprites are at $C7F8, the int -14344.
 # Turns on the sprites of the hero, the flame, and the boats.
 proc hull {} {
     global nboat glowOn
@@ -369,36 +448,58 @@ proc halo {k} {
 
 # The backdrop: the sky, the far hills, and the near roofs, with the
 # hills and the roofs at their own offset for each street, so they move
-# slower than the street from one street to the next.
+# slower than the street from one street to the next. The codes only:
+# blitRows draws them.
 proc backdrop {s} {
-    global dith
-    fill -16304 400 32
-    for {set r 4} {$r < 12} {incr r 2} { fill [expr {-16384 + 40 * $r}] 40 @dither@ }
+    global farX roofX
+    for {set r 3} {$r < 12} {incr r} { fill [expr {-16384 + 40 * $r}] 40 [expr {@sky@ - 3 + $r}] }
     for {set i 0} {$i < @nstars@} {incr i} {
         set o [expr {@stars@ + 3 * $i}]
         poke [expr {-16384 + [peek $o] + 256 * [peek [expr {$o + 1}]]}] [peek [expr {$o + 2}]]
     }
-    fill -10160 400 14
-    for {set k 0} {$k < 5} {incr k} { set dith($k) 6 }
-    set fo [expr {(8 * $s) & 31}]
-    set no [expr {(20 * $s) % 48}]
     for {set r 0} {$r < 5} {incr r} {
         set d [expr {480 + 40 * $r}]
-        set f [expr {@far@ + @farW@ * $r + $fo}]
-        copy [expr {-16384 + $d}] $f 40
-        copy [expr {-16184 + $d}] [expr {@near@ + @nearW@ * $r + $no}] 40
+        layerRow [expr {-16384 + $d}] [expr {@far@ + @farW@ * $r}] @farW@ $farX
+        layerRow [expr {-16184 + $d}] [expr {@near@ + @nearW@ * $r}] @nearW@ $roofX
     }
-    fill -9760 200 14
-    fill -9560 200 15
-    clearRows 22 24
+    fill -15504 40 [expr {@sky@ + 19}]
+    fill -15464 80 @empty@
 }
 
-# The near roofs at a cell of rows 17 to 21, after the gate opens.
-proc roofCell {s row col} {
-    cell $row $col [peek [expr {@near@ + @nearW@ * ($row - 17) + (20 * $s) % 48 + $col}]] 15
+# A row of 40 codes of a layer from a period of w codes at src, from
+# column off of the period.
+proc layerRow {dst src w off} {
+    set e [expr {$dst + 40}]
+    while {$dst < $e} {
+        set m [expr {min($e - $dst, $w - $off)}]
+        copy $dst [expr {$src + $off}] $m
+        incr dst $m
+        set off 0
+    }
 }
 
-# A block: cobbles on top, then rows of bricks.
+# The code of the backdrop at a cell.
+proc bgCode {r c} {
+    global farX roofX
+    if {$r >= 12 && $r < 17} { return [peek [expr {@far@ + @farW@ * ($r - 12) + (($farX + $c) & 31)}]] }
+    if {$r >= 17 && $r < 22} {
+        set c [expr {$roofX + $c}]
+        if {$c >= @nearW@} { incr c -@nearW@ }
+        return [peek [expr {@near@ + @nearW@ * ($r - 17) + $c}]]
+    }
+    return [expr {$r < 23 ? @sky@ - 3 + $r : @empty@}]
+}
+
+# A block: cobbles on top, then rows of bricks. The cobbles have two
+# tiles, on the even and the odd columns.
+# Fills n codes from o: code a in the even columns and code a + 1 in
+# the odd columns. c0 is the column at o.
+proc fill2 {o n c0 a} {
+    fill $o $n $a
+    incr a
+    for {set j [expr {1 - ($c0 & 1)}]} {$j < $n} {incr j 2} { poke [expr {$o + $j}] $a }
+}
+
 proc drawBlocks {} {
     global blkS blkE rowAt
     for {set i $blkS} {$i < $blkE} {incr i 6} {
@@ -406,13 +507,11 @@ proc drawBlocks {} {
         set n [expr {[colEnd [peekw [expr {@Lblk@ + $i + 4}]]] - $c0}]
         set r0 [rowOf [peekw [expr {@Lblk@ + $i + 2}]]]
         for {set r $r0} {$r < 25} {incr r} {
-            set o [expr {[lindex $rowAt $r] + $c0}]
+            set o [expr {-16384 + [lindex $rowAt $r] + $c0}]
             if {$r == $r0} {
-                fill [expr {-16384 + $o}] $n @cobble@
-                fill [expr {-10240 + $o}] $n 8
+                fill2 $o $n $c0 @cobble@
             } else {
-                fill [expr {-16384 + $o}] $n [expr {$r & 1 ? @brick@ : @brick2@}]
-                fill [expr {-10240 + $o}] $n 8
+                fill2 $o $n $c0 @brick@
             }
         }
     }
@@ -423,29 +522,29 @@ proc drawWater {s} {
     for {set i [lindex $watAt $s]} {$i < [lindex $watAt [expr {$s + 1}]]} {incr i 4} {
         set c0 [colOf [peekw [expr {@Lwat@ + $i}]]]
         set n [expr {[colEnd [peekw [expr {@Lwat@ + $i + 2}]]] - $c0}]
-        fill [expr {-15464 + $c0}] $n @water@
-        fill [expr {-9320 + $c0}] $n 11
-        fill [expr {-15424 + $c0}] $n @deep@
-        fill [expr {-9280 + $c0}] $n 11
+        fill2 [expr {-15464 + $c0}] $n $c0 @water@
+        fill2 [expr {-15424 + $c0}] $n $c0 @deep@
     }
 }
 
-# A ledge or a board: one row of a tile; ch 32 clears it.
-proc drawLedge {x0 y x1 ch color} {
+# A ledge or a board: one row of a tile; ch -1 puts back the backdrop.
+proc drawLedge {x0 y x1 ch} {
     set r [rowOf $y]
     set e [colEnd $x1]
-    for {set c [colOf $x0]} {$c < $e} {incr c} { cell $r $c $ch $color }
+    for {set c [colOf $x0]} {$c < $e} {incr c} {
+        cell $r $c [expr {$ch < 0 ? [bgCode $r $c] : $ch}]
+    }
 }
 
 proc drawLedges {s} {
     global ledAt crmS crmE crmK crumb
     for {set i [lindex $ledAt $s]} {$i < [lindex $ledAt [expr {$s + 1}]]} {incr i 6} {
-        drawLedge [peekw [expr {@Lled@ + $i}]] [peekw [expr {@Lled@ + $i + 2}]] [peekw [expr {@Lled@ + $i + 4}]] @ledge@ 8
+        drawLedge [peekw [expr {@Lled@ + $i}]] [peekw [expr {@Lled@ + $i + 2}]] [peekw [expr {@Lled@ + $i + 4}]] @ledge@
     }
     set k $crmK
     for {set i $crmS} {$i < $crmE} {incr i 6} {
         set crumb($k) 0
-        drawLedge [peekw [expr {@Lcrm@ + $i}]] [peekw [expr {@Lcrm@ + $i + 2}]] [peekw [expr {@Lcrm@ + $i + 4}]] @board@ 10
+        drawLedge [peekw [expr {@Lcrm@ + $i}]] [peekw [expr {@Lcrm@ + $i + 2}]] [peekw [expr {@Lcrm@ + $i + 4}]] @board@
         incr k
     }
 }
@@ -453,45 +552,52 @@ proc drawLedges {s} {
 proc drawSprings {} {
     global sprS sprE
     for {set i $sprS} {$i < $sprE} {incr i 4} {
-        cell [expr {[rowOf [peekw [expr {@Lspr@ + $i + 2}]]] - 1}] [colOf [peekw [expr {@Lspr@ + $i}]]] @spring@ 13
+        cell [expr {[rowOf [peekw [expr {@Lspr@ + $i + 2}]]] - 1}] [colOf [peekw [expr {@Lspr@ + $i}]]] @spring@
     }
 }
 
-# A lamp: its head, and its post down to the first solid tile. A lit
-# lamp has a light behind it, and its light falls on the stone near it.
+# A lamp: its head, and its post down to the first solid tile, over the
+# backdrop. A lit lamp has a light behind it, and its light falls on the
+# stone near it.
 proc drawLamp {k} {
     global lit
     set c [colOf [peekw [expr {@Llamp@ + 4 * $k}]]]
     set r [rowOf [peekw [expr {@Llamp@ + 4 * $k + 2}]]]
     set on $lit($k)
-    cell $r $c @lamp@ [expr {$on ? 15 : 12}]
+    cell $r $c [expr {$on ? @lampOn@ : @lamp@}]
     if {$on} { halo $k }
     set y [expr {$r + 1}]
     while {$y < 25 && [cellAt $y $c] < @fg@} {
-        cell $y $c @post@ 8
+        over $y $c @post@
         incr y
     }
 }
 
 # The light of a lamp on the stone: the cells of the stone, the bricks,
 # the ledges, the boards, and the water in 11 columns and 10 rows round
-# the lamp get the light of the table @pool@ for their distance, yellow
-# near the lamp and red further out. A cell keeps a brighter light of
-# another lamp: the cyan glints of the water change only to yellow. One
-# row of the light in each call, from column c + a to c + b: c and r
-# are the cell of the row under the lamp, and p the row of @pool@.
+# the lamp get the step of light of the table @pool@ for their distance:
+# 3 near the lamp, 1 at the edge. A cell keeps a brighter light of
+# another lamp: the step of a cell comes from its color RAM. A tile has
+# its own 3 colors for each step. One row of the light in each call,
+# from column c + a to c + b: c and r are the cell of the row under the
+# lamp, and p the row of @pool@.
 proc lightRow {c r p a b} {
     global rowAt lx lx1 lo lp lt
-    if {$r < 2 || $r > 24} { return }
+    if {$r < 3 || $r > 24} { return }
     set lx1 [expr {min(39, $c + $b)}]
     set lx [expr {max(0, $c + $a)}]
     set lo [expr {-16384 + [lindex $rowAt $r] + $lx}]
     set lp [expr {$p + 5 - $c + $lx}]
-    # The screen code at lo, and its color 6144 bytes after it.
+    # The code at lo, its colors 1024 bytes after it, and its color RAM
+    # 6144 bytes after it.
     while {$lx <= $lx1} {
-        if {[peek $lo] >= @fg@} {
-            set lt [peek $lp]
-            if {$lt > ([peek [expr {$lo + 6144}]] & 7)} { poke [expr {$lo + 6144}] [expr {8 + $lt}] }
+        set lt [peek $lo]
+        if {$lt >= @fg@} {
+            set lt [expr {4 * $lt + [peek $lp]}]
+            if {($lt & 3) > [peek [expr {@rank@ + ([peek [expr {$lo + 6144}]] & 15)}]]} {
+                poke [expr {$lo + 1024}] [peek [expr {@litB@ + $lt}]]
+                poke [expr {$lo + 6144}] [peek [expr {@litcB@ + $lt}]]
+            }
         }
         incr lo
         incr lp
@@ -520,7 +626,7 @@ proc job {} {
         set o [expr {@Llamp@ + 4 * $jobK}]
         set c [colOf [peekw $o]]
         set r [rowOf [peekw [expr {$o + 2}]]]
-        poke [expr {-10240 + [lindex $rowAt $r] + $c}] 15
+        cell $r $c @lampOn@
         set glowC $c
         set glowR [expr {$r - 3}]
         set glowP @pool@
@@ -538,7 +644,7 @@ proc job {} {
     } elseif {$jobs & 8} {
         set jobs [expr {$jobs & 16}]
         say $msg
-    } elseif {[ditherRow]} {
+    } elseif {[skyStep]} {
         set jobs 0
     }
 }
@@ -560,31 +666,17 @@ proc drawGate {} {
     gateColumn 1
 }
 
-# Column k of the gate, at column 37 + k of rows 18 to 21. The roof
-# behind an open gate: a pointer down the rows of the near picture,
-# from roofX of the street.
+# Column k of the gate, at column 37 + k of rows 18 to 21, over the
+# roofs of the backdrop. The top bar stays; the bars of an open gate go.
 proc gateColumn {k} {
-    global scene last lampsLit lampsAll roofX
+    global scene last lampsLit lampsAll
     if {$scene != $last} { return }
-    set o [expr {-15627 + $k}]
-    poke $o @gatetop@
-    poke [expr {$o + 6144}] 12
-    if {$lampsLit == $lampsAll} {
-        set r [expr {@near@ + @nearW@ * 2 + 37 + $roofX + $k}]
-        set e [expr {$o + 120}]
-        while {$o < $e} {
-            incr o 40
-            poke $o [peek $r]
-            poke [expr {$o + 6144}] 15
-            incr r @nearW@
-        }
-    } else {
-        set e [expr {$o + 120}]
-        while {$o < $e} {
-            incr o 40
-            poke $o @gate@
-            poke [expr {$o + 6144}] 12
-        }
+    set c [expr {37 + $k}]
+    cell 18 $c [bgCode 18 $c]
+    over 18 $c @gatetop@
+    for {set r 19} {$r < 22} {incr r} {
+        cell $r $c [bgCode $r $c]
+        if {$lampsLit != $lampsAll} { over $r $c @gate@ }
     }
 }
 
@@ -616,9 +708,9 @@ proc parts {s} {
         for {set j 0} {$j < 64} {incr j} {
             set boff([expr {64 * $k + $j}]) [expr {$dx * $sin64($j) / 8}]
         }
-        # The hull of the boat goes to block 128 + k, in the RAM under
-        # the KERNAL.
-        copy [expr {-8192 + 64 * $k}] [expr {@hulls@ + 12 * ($i / 10)}] 12
+        # The hull of the boat goes to block 141 + k, at $E340 in the
+        # RAM under the KERNAL, after the font.
+        copy [expr {-7360 + 64 * $k}] [expr {@hulls@ + 12 * ($i / 10)}] 12
         incr k
     }
     set nboat $k
@@ -626,10 +718,14 @@ proc parts {s} {
     if {$k > 1} { set by1 [expr {[peekw [expr {@Lboat@ + $boatS + 12}]] / 32 + 94}] }
 }
 
+# The codes of the street, then the bitmap of rows 3 to 24, then the
+# tiles over the backdrop.
 proc drawStreet {} {
-    global scene nboat stage glowOn glowMsb roofX
+    global scene nboat stage glowOn glowMsb roofX farX dark
     fadeOut
     set roofX [expr {(20 * $scene) % 48}]
+    set farX [expr {(8 * $scene) & 31}]
+    skyNow [expr {min(5, $dark / 1000)}]
     set glowOn 0
     set glowMsb 0
     parts $scene
@@ -637,6 +733,7 @@ proc drawStreet {} {
     drawWater $scene
     drawBlocks
     drawLedges $scene
+    blitRows 3 24
     drawSprings
     drawLamps
     drawGate
@@ -670,7 +767,7 @@ proc hud {} {
 proc showScore {} {
     global score
     set v $score
-    for {set i -16346} {$i >= -16350} {incr i -1} {
+    for {set i -15322} {$i >= -15326} {incr i -1} {
         poke $i [expr {48 + $v % 10}]
         set v [expr {$v / 10}]
     }
@@ -680,7 +777,7 @@ proc showScore {} {
 proc scoreTen {} {
     global score
     incr score 10
-    for {set i -16347} {$i >= -16350} {incr i -1} {
+    for {set i -15323} {$i >= -15326} {incr i -1} {
         set d [expr {[peek $i] + 1}]
         if {$d < 58} {
             poke $i $d
@@ -699,13 +796,11 @@ proc showLamps {} {
 # The light that is left as a bar of 120 pixels in 15 cells, and the
 # colors of the sky in 6 stages.
 proc night {} {
-    global starO jobs dk
+    global jobs dk
     nightBar
     nightStage
-    dither
     set dk 0
     set jobs [expr {$jobs & 47}]
-    while {$starO != 0} { starStep }
 }
 
 proc nightBar {} {
@@ -750,8 +845,8 @@ proc nightBar {} {
     }
     set bar $n
     set p [expr {$n - 8 * $c0}]
-    set o [expr {-16319 + $c0}]
-    set e [expr {-16319 + $c1}]
+    set o [expr {-15295 + $c0}]
+    set e [expr {-15295 + $c1}]
     while {$o <= $e} {
         if {$p >= 8} {
             poke $o [expr {@bar0@ + 8}]
@@ -766,16 +861,18 @@ proc nightBar {} {
 }
 
 # A new stage of the night: the raster table of the stage, from the
-# top of the next frame, with no copy. The dither is a job.
+# top of the next frame, with no copy. The colors of the cells of the
+# sky change one row in each job, from the top down.
 proc nightStage {} {
-    global dark stage starO starC jobs gtNext
+    global dark stage jobs gtNext gt sk
     set q [expr {min(5, $dark / 1000)}]
     if {$q != $stage} {
         set stage $q
-        set gtNext [expr {@stagetbl@ + @gtsize@ * $q}]
+        # The table that is not on the screen gets the new colors.
+        set gtNext [expr {$gt == @stagetbl@ ? @gametbl@ : @stagetbl@}]
+        bandsTo $gtNext $q 0
         set jobs [expr {$jobs | 16}]
-        set starC [expr {8 + [peek [expr {@stages@ + 12 * $q + 11}]]}]
-        set starO @stars@
+        set sk [expr {@skytab@ + 40 * $q - 6}]
     }
 }
 
@@ -786,10 +883,10 @@ proc say {m} {
     # A message is a row of 40 screen codes, with the spaces: a copy of
     # the row, with no clear and no print of the KERNAL.
     if {$m == 1} {
-        copy -16304 @msg1@ 40
+        copy -15280 @msg1@ 40
         fill -10160 40 7
     } elseif {$m == 2} {
-        copy -16304 @msg2@ 40
+        copy -15280 @msg2@ 40
         fill -10160 40 1
     }
 }
@@ -861,9 +958,10 @@ proc readInput {} {
     global inL inR inJ tst demo vx
     global j k
     if {$tst || $demo} {
+        # A demo of 2 stands still, for a picture.
         set inL 0
-        set inR 1
-        set inJ [expr {$vx < 32}]
+        set inR [expr {$demo < 2}]
+        set inJ [expr {$demo < 2 && $vx < 32}]
         return
     }
     # The joystick in port 2, then the rows of the keyboard: A and W in
@@ -1072,10 +1170,10 @@ proc step {} {
         if {$crumb($k) > 0} {
             set t [expr {$crumb($k) + 1}]
             set crumb($k) $t
-            if {$t == 40} { drawLedge [peekw [expr {@Lcrm@ + $i}]] [peekw [expr {@Lcrm@ + $i + 2}]] [peekw [expr {@Lcrm@ + $i + 4}]] 32 1 }
+            if {$t == 40} { drawLedge [peekw [expr {@Lcrm@ + $i}]] [peekw [expr {@Lcrm@ + $i + 2}]] [peekw [expr {@Lcrm@ + $i + 4}]] -1 }
             if {$t > 220} {
                 set crumb($k) 0
-                drawLedge [peekw [expr {@Lcrm@ + $i}]] [peekw [expr {@Lcrm@ + $i + 2}]] [peekw [expr {@Lcrm@ + $i + 4}]] @board@ 10
+                drawLedge [peekw [expr {@Lcrm@ + $i}]] [peekw [expr {@Lcrm@ + $i + 2}]] [peekw [expr {@Lcrm@ + $i + 4}]] @board@
             }
         }
         incr k
@@ -1102,7 +1200,7 @@ proc step {} {
             incr lampsLit
             scoreTen
             set dark [expr {max(0, $dark - 1320)}]
-            poke -16322 [expr {48 + $lampsLit}]
+            poke -15298 [expr {48 + $lampsLit}]
             set busy 1
             # The rest of the light goes in the jobs of the next odd
             # frames, one job in each frame.
@@ -1152,18 +1250,18 @@ proc show {} {
     set y [expr {($hy + 149) / 32 + 74}]
     set f 0
     if {$vx > 8} {
-        set face 16
+        set face 32
         if {$ground} { set f [expr {1 + (($frames >> 2) & 3)}] }
     } elseif {$vx < -8} {
-        set face 22
+        set face 38
         if {$ground} { set f [expr {1 + (($frames >> 2) & 3)}] }
     }
     if {!$ground} { set f 5 }
-    poke -15368 [expr {$face + $f}]
+    poke -14344 [expr {$face + $f}]
     if {($frames & 3) == 0} {
         incr flick
         if {$flick > 2} { set flick 0 }
-        poke -15367 [expr {28 + $flick}]
+        poke -14343 [expr {44 + $flick}]
         # The flame goes to gold in one frame of three.
         poke 53288 [expr {$flick == 1 ? 7 : 8}]
     }
@@ -1171,7 +1269,7 @@ proc show {} {
     poke 53249 $y
     poke 53251 [expr {$y - 18}]
     set m [expr {$glowMsb | ($x >> 8)}]
-    if {$face == 16} { incr x 6 } else { incr x -4 }
+    if {$face == 32} { incr x 6 } else { incr x -4 }
     poke 53250 $x
     set m [expr {$m | (($x >> 7) & 2)}]
     if {$nboat > 0} {
@@ -1189,8 +1287,6 @@ proc show {} {
     poke 53264 $m
 }
 
-# The water moves: every 8 frames, the tiles of the water and the deep
-# water swap their two frames.
 # The light of a lamp on the hero: the cloak is cyan on a cell of
 # yellow light under the feet, else light blue.
 proc rim {} {
@@ -1199,20 +1295,13 @@ proc rim {} {
     poke 53287 [expr {($c & 7) == 7 ? 3 : 14}]
 }
 
-proc waves {} {
-    global frames
-    set o [expr {$frames & 8 ? 16 : 0}]
-    copy [expr {-14336 + 8 * @water@}] [expr {@waves@ + $o}] 8
-    copy [expr {-14336 + 8 * @deep@}] [expr {@waves@ + $o + 8}] 8
-}
-
 # ---- A level ----
 
 # Plays level n: 1 when its gate is reached, 0 when the night falls.
 proc play {n} {
     global glowK glowC glowR glowP glowA starO jobs extra vf ready gt gtNext busy
     global level first last scene spawnS hx hy vx vy ground dark frames
-    global lampsLit lampsAll lit msgT lvlAt lampAt tst tframe stage startDark
+    global lampsLit lampsAll lit msgT lvlAt lampAt tst tframe stage startDark shotLit shotStreet
     set level $n
     set first [lindex $lvlAt $n]
     set last [expr {[lindex $lvlAt [expr {$n + 1}]] - 1}]
@@ -1231,7 +1320,8 @@ proc play {n} {
     raster on @gametbl@
     set gt @gametbl@
     set gtNext 0
-    enter $first 512
+    if {$shotLit} { for {set i 0} {$i < 64} {incr i} { set lit($i) 1 } }
+    enter [expr {$first + $shotStreet}] 512
     while {1} {
         waitFrame
         if {$gtNext != 0} {
@@ -1277,10 +1367,6 @@ proc play {n} {
             nightStage
         } elseif {$t == 9} {
             nightBar
-        } elseif {$starO != 0} {
-            starStep
-        } elseif {($t & 7) == 3} {
-            waves
         } elseif {($t & 7) == 5} {
             rim
         }
@@ -1301,6 +1387,21 @@ proc waitFrames {n} {
 
 # ---- The title and the end ----
 
+# The logo of the title in rows 3 to 6 of the bitmap, with the codes
+# and the tables of the logo.
+proc logoRows {} {
+    set i 0
+    set b -7232
+    while {$i < 160} {
+        set k [peek [expr {@logo@ + $i}]]
+        copy $b [expr {@lpat@ + 8 * $k}] 8
+        poke [expr {-15240 + $i}] [peek [expr {@lscr@ + $k}]]
+        poke [expr {-10120 + $i}] [peek [expr {@lcol@ + $k}]]
+        incr i
+        incr b 8
+    }
+}
+
 # The title: the logo in rows 3 to 6, the text on the bands of the dusk,
 # the roofs of the town, the hero on the cobbles, and a line of text that
 # moves to the left, one pixel each frame, with the fine scroll of $D016
@@ -1309,10 +1410,9 @@ proc title {} {
     global tst demo frames
     blank
     poke 53269 0
-    raster on @titletbl@
+    skyNow 0
     clearRows 0 24
-    copy -16264 @logo@ 160
-    fill -10120 160 15
+    logoRows
     at 9 2 1
     puts -nonewline "Night falls on a hill town, and you"
     at 10 2 1
@@ -1322,23 +1422,23 @@ proc title {} {
     at 13 7 7
     puts -nonewline "Press fire to start"
     for {set r 0} {$r < 5} {incr r} {
-        copy [expr {-15704 + 40 * $r}] [expr {@near@ + @nearW@ * $r}] 40
+        layerRow [expr {-15704 + 40 * $r}] [expr {@near@ + @nearW@ * $r}] @nearW@ 0
     }
-    fill -9560 200 15
     fill -15504 40 @cobble@
-    fill -9360 40 12
+    for {set i 1} {$i < 40} {incr i 2} { poke [expr {-15504 + $i}] @cobble2@ }
+    blitRows 17 22
     fill -9320 40 7
     at 24 2 3
     puts -nonewline "Lamplighter (C) 2026 Jeremy Collins"
-    poke -15368 16
-    poke -15367 28
+    poke -14344 32
+    poke -14343 44
     poke 53248 172
     poke 53249 206
     poke 53250 178
     poke 53251 188
     poke 53264 0
     poke 53269 3
-    unblank
+    raster on @titletbl@
     if {$tst} { return }
     set p 0
     set fine 7
@@ -1348,11 +1448,11 @@ proc title {} {
         incr frames
         incr t
         set g [expr {($frames >> 2) & 3}]
-        poke -15367 [expr {28 + ($g == 3 ? 1 : $g)}]
+        poke -14343 [expr {44 + ($g == 3 ? 1 : $g)}]
         incr fine -1
         if {$fine < 0} {
             set fine 7
-            copy -15464 -15463 39
+            copy -14440 -14439 39
             set ch [peek [expr {@scroll@ + $p}]]
             if {$ch == 0} {
                 set p 0
@@ -1360,7 +1460,7 @@ proc title {} {
             } else {
                 incr p
             }
-            poke -15425 $ch
+            poke -14401 $ch
         }
         poke @scrollv@ [expr {16 | $fine}]
         if {$demo} {
@@ -1371,7 +1471,7 @@ proc title {} {
     }
     while {[fire]} {}
     poke @scrollv@ 16
-    fadeOut
+    blank
 }
 
 proc message {col color} {

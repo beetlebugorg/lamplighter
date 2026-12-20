@@ -235,9 +235,18 @@ proc heroArt {faceTop faceBottom cloakL cloakR cloakTop {hem 0}} {
         if {$y == 20 && $hem} { incr l $hem; incr r $hem }
         put $y $l $r o
     }
-    # The face, then the hat over it, a column wider at each side.
+    # The shade of the cloak: the flame is in front, so the back column
+    # is a dither of the cloak and black, and the hem is black.
+    for {set y $cloakTop} {$y <= 20} {incr y} {
+        set l [expr {$y == 20 && $hem ? $cloakL + $hem : $cloakL}]
+        if {($y & 1) || $y == 20} { put $y $l $l k }
+    }
+    # The face with an eye at the front, then the hat over it: a brim a
+    # column wider at each side, and a crown on the brim.
     for {set y $faceTop} {$y <= $faceBottom} {incr y} { put $y $cloakL [expr {$cloakR - 2}] s }
+    put [expr {$faceTop + 1}] [expr {$cloakR - 2}] [expr {$cloakR - 2}] k
     put [expr {$faceTop - 1}] [expr {$cloakL - 1}] [expr {$cloakR - 1}] k
+    put [expr {$faceTop - 2}] $cloakL [expr {$cloakR - 2}] k
     # The pole: from the hand in the front half of the cloak up to row
     # 3, one column out above the cloak, so it leans as in the main game.
     for {set y 3} {$y <= 17} {incr y} {
@@ -282,10 +291,14 @@ proc haloArt {} {
     for {set y 0} {$y < 21} {incr y} {
         set r ""
         for {set x 0} {$x < 12} {incr x} {
+            # A gold core, then light red, then an ordered dither of
+            # light red and the clear pixels to the edge: the light
+            # fades with no hard ring.
             set d [expr {hypot(($x - 5.5) * 2, ($y - 10) * 1.0) / 11.0}]
-            if {$d < 0.45} {
+            set t [bay $x $y]
+            if {$d < 0.25 || ($d < 0.45 && $t > ($d - 0.25) / 0.2)} {
                 append r o
-            } elseif {$d < 0.95} {
+            } elseif {$d < 0.6 || ($d < 1.0 && $t > ($d - 0.6) / 0.4)} {
                 append r s
             } else {
                 append r .
