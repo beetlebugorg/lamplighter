@@ -105,7 +105,8 @@ A tile has 3 characters: in the town, in the street, and high (rows 3 to 14: mid
 A raster interrupt costs about 250 cycles. The scheduler of the table (`chars.tcl`) puts each write on any line from the row after the last row that shows the old color to the row that shows the new one, and puts the writes on as few lines as it can. Line 250 sets the text of rows 0 to 2 for the next frame and the shared colors of row 3, so line 30 has no interrupt. The table of stage 0 has 8 lines, r7 had 7. Each stage keeps its table less line 75 in the tables, so a new stage is one copy of about 70 bytes.
 
 - Cost: a new stage changes the cells only when the stars come out. A gate job does a third of a cell: the backdrop, or half of the bars.
-- Meter (VICE x64sc, units of 256 cycles, levels 1 to 5): NTSC 62, 47, 58, 53, 61; PAL 72, 54, 58, 49, 54. The budget is 66.8 on NTSC and 76.8 on PAL. r7 on the same meter: NTSC 60, 46, 59, 54, 58; PAL 74, 45, 68, 47, 58.
+- The raster interrupt runs with the KERNAL ROM off: the compiler puts the handler in the vector at $FFFE, and the handler does the first reads of the table in the time that the KERNAL used. Before that, the meter gave NTSC 62, 47, 58, 53, 61.
+- Meter (VICE x64sc, units of 256 cycles, levels 1 to 5): NTSC 54, 46, 56, 52, 58; PAL 52, 53, 71, 49, 60. The budget is 66.8 on NTSC and 76.8 on PAL. r7 on the same meter: NTSC 60, 46, 59, 54, 58; PAL 74, 45, 68, 47, 58.
 - The compiler puts the software stack in the free RAM at $0334 to $07FF when 320 bytes are left there after the arrays and the frames. That gave the 320 bytes for the characters of the bands.
 - Not possible in this mode: orange frames of the windows, light grey posts, and a light blue top of the water. Each needs a fourth shared color in a band that has 3. The light of a lamp shows only in the color RAM, so a white step looks like an unlit cobble: the steps are red, yellow, yellow.
 
