@@ -1,6 +1,6 @@
 # Lamplighter for the Commodore 64
 
-This folder has a version of Lamplighter for the Commodore 64. The script `lamplighter.tcl` has the rules of the hand levels of the main game in the 6502 subset of Tcl. The C64 compiler of ztcl (`ztcl::c64`) compiles the script to 6502 machine code in a `.prg` file. The code runs on a C64 or in the VICE emulator, with no interpreter.
+This folder has a version of Lamplighter for the Commodore 64. The rules of the hand levels of the main game are in `../game/rules.tcl`, in the 6502 subset of Tcl, the same file for the C64 and the NES. The script `lamplighter.tcl` has the C64 part: the screen, the sound, the input, and the interrupts. The build puts the rules in the script. The C64 compiler of ztcl (`ztcl::c64`) compiles the script to 6502 machine code in a `.prg` file. The code runs on a C64 or in the VICE emulator, with no interpreter.
 
 ## The game
 

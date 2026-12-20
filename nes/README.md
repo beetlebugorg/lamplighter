@@ -1,6 +1,6 @@
 # Lamplighter for the NES
 
-This folder has a version of Lamplighter for the NES. The script `lamplighter.tcl` has the rules of the hand levels of the main game in the 6502 subset of Tcl. The 6502 compiler of ztcl (`ztcl::c64`, with the board `nes`) compiles the script to machine code for the 2A03 in a `.nes` file. The code runs on an NES or in an NES emulator, with no interpreter.
+This folder has a version of Lamplighter for the NES. The rules of the hand levels of the main game are in `../game/rules.tcl`, in the 6502 subset of Tcl, the same file for the C64 and the NES. The script `lamplighter.tcl` has the NES part: the screen, the sound, the input, and the interrupts. The build puts the rules in the script. The 6502 compiler of ztcl (`ztcl::c64`, with the board `nes`) compiles the script to machine code for the 2A03 in a `.nes` file. The code runs on an NES or in an NES emulator, with no interpreter.
 
 ## The game
 

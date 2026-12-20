@@ -215,7 +215,33 @@ Each change below is in `ztcl::c64`, with a test in the tests of ztcl.
 | The line for a stop in 2 bytes of the zero page | 2 bytes and 2 cycles at each of 93 places: about 190 bytes |
 | The build computes an expression of constants; a `poke` of a simple value is one LDA, and a `poke` of two sides with no effect keeps the value on the stack of the 6502; a `fill` or a `copy` with a constant count needs no stack | About 1,500 bytes of code. A loop of 15 writes to a raster table: 3,903 to 2,464 cycles |
 
+| `copy` with its operands in the code: a loop of 4 copies of LDA abs,X and STA abs,X (not on the NES, where the code is in ROM) | About 12 cycles for each byte of a copy, not 18 |
+| An overflow stop calls its own routine, with no byte for the code | About 320 bytes |
+| A `return` at the end of a proc needs no jump to the exit, and no value of 0 after it | About 90 bytes |
+| With no recursion in the script, one check of the 6502 stack at the start covers the longest chain of calls, and a proc has no check of its own | 11 bytes for each proc: about 900 bytes |
+
 - Prior art: each of these is a known technique of compilers. KickC puts the variables of a function that is not recursive in fixed memory and shares the memory of functions that are not live at one time. cc65 has static locals and an optimizer that follows the contents of the registers. Local value numbering and the multiply by a constant as shifts and adds are in the books on compilers.
+
+## One set of rules for the C64 and the NES
+
+The rules of the game are in one file, `game/rules.tcl`: the run and the jump of the hero, the blocks, the floors, the boats, the boards that break, the springs, the lamps, the night, the water, and the edges of a street and of a level. The build of each port reads the file and puts it in the script of the port at the line `# @rules@`. The rules come after the procs of the port that they call, because the compiler needs a proc before its first call.
+
+The port keeps the screen, the sound, the input, the interrupts, and the memory. The rules call only these procs of the port:
+
+| Proc | What it does |
+|---|---|
+| `input` | Gives the keys and the stick as a mask: 1 right, 2 left, 4 jump |
+| `enter s x d` | Shows street s with the hero at x: d is 1 or -1 for a slide from the side, 0 for a new start |
+| `boatOfs k` | Gives the swing of boat k now |
+| `crumbDraw i k on` | Shows a board broken (on 0) or back (on 1) |
+| `lampShow k` | Shows a new lit lamp: the score, the light, and the sound |
+| `hurtShow` | Shows a fall in the water |
+| `sfxJump`, `sfxHurt` | Play the sounds of a jump and of a fall |
+
+Both ports use the same units (1/32 of a pixel of the C64 screen) and the same tables of the levels. The C64 waits with a lamp while it has light jobs to do (`jobs`); the NES sets `jobs` to 0.
+
+- Cost on the C64, with the same compiler: 201 bytes more than the build before the split, from the calls of the 7 procs. The compiler changes of this step (a `return` at the end of a proc, and one check of the stack) save about 1,000 bytes, so the image of the split needs 41,521 bytes, against 43,503 before this step. 2,135 bytes are free.
+- The check run gives the same events. The meter (VICE x64sc, levels 1 to 5): NTSC 45, 40, 53, 47, 52; PAL 51, 36, 65, 42, 57.
 
 ## The log of the tries
 

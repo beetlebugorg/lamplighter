@@ -454,6 +454,14 @@ proc script {tst frames {demo 0} {start 0} {dark 0} {street 0} {lit 0}} {
     set f [open [file join $here lamplighter.tcl]]
     set game [read $f]
     close $f
+    # The rules of the game, shared with the other port, go in at the
+    # line "# @rules@".
+    set f [open [file join $here .. game rules.tcl]]
+    set rules [read $f]
+    close $f
+    set at [string first "\n# @rules@\n" $game]
+    if {$at < 0} { error "lamplighter.tcl has no line # @rules@" }
+    set game [string replace $game [expr {$at + 1}] [expr {$at + 10}] $rules]
     set levelData [flat]
     lassign [graphics] gfx map
     set data "# The data of build.tcl.\nset tst $tst\nset demo $demo\nset tframe $frames\nset start $start\nset startDark $dark\nset shotStreet $street\nset shotLit $lit\n"

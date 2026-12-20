@@ -1,7 +1,8 @@
-# Lamplighter for the NES: the rules of the hand levels in the 6502
-# subset of ztcl, for the NES board of ztcl::c64. nes/build.tcl puts the
-# tables of the levels, the streets, the text, and the tune in front of
-# this file, and compiles the two to a .nes file. The code runs on the
+# Lamplighter for the NES: the NES part of the hand levels in the 6502
+# subset of ztcl, for the NES board of ztcl::c64. The rules are in
+# game/rules.tcl. nes/build.tcl puts the tables of the levels, the
+# streets, the text, and the tune in front of this file and the rules
+# at the line of their mark, and compiles the script to a .nes file. The code runs on the
 # 2A03 of the NES with no interpreter.
 #
 # The physics are the physics of the C64 version, in the same units: a
@@ -32,6 +33,9 @@
 
 namespace import ztcl::board::*
 
+# The rules (game/rules.tcl) light a lamp only when jobs is 0: the NES
+# has no jobs of a lamp left from a frame.
+set jobs 0
 # The hero: the place, the speed, and the state of the jump.
 set hx 0
 set hy 0
@@ -500,7 +504,7 @@ proc drawStreet {s} {
 }
 
 # Enters street s at x: the street slides in from the side of dir (1:
-# from the right, -1: from the left).
+# from the right, -1: from the left, 0: a new start, from the right).
 proc enter {s x dir} {
     global scene hx ride slide sdir scol nt
     set scene $s
@@ -520,7 +524,7 @@ proc enter {s x dir} {
 proc slideStep {} {
     global slide sdir scol nt scene
     set m [expr {1 - $nt}]
-    if {$sdir > 0} {
+    if {$sdir >= 0} {
         column $scene $scol $m
         poke 6 [expr {8 * $scol}]
     } else {
@@ -719,18 +723,9 @@ proc tuneStop {} {
 # ---- The input ----
 
 # The pad: A, B, or Up jumps.
-proc readInput {} {
-    global inL inR inJ tst vx
-    if {$tst} {
-        set inL 0
-        set inR 1
-        set inJ [expr {$vx < 32}]
-        return
-    }
+proc input {} {
     set p [peek 2]
-    set inL [expr {($p & 2) != 0}]
-    set inR [expr {($p & 1) != 0}]
-    set inJ [expr {($p & 200) != 0}]
+    return [expr {($p & 3) | (($p & 200) != 0) << 2}]
 }
 
 # Waits for a press and a release of Start or A.
@@ -749,26 +744,26 @@ proc waitStart {} {
 
 # ---- The physics: one frame, as step of core/play.tcl ----
 
-proc hurt {} {
-    global hx hy vx vy dark spawnS scene tst
-    sfxHurt
-    set dark [expr {min(6000, $dark + 300)}]
-    if {$tst} { puts "water" }
-    if {$scene != $spawnS} { enter $spawnS 427 1 }
-    set hx 427
-    set hy 3200
-    set vx 0
-    set vy 0
-    say 1
+# ---- The hooks of the rules (game/rules.tcl) ----
+
+proc boatOfs {k} {
+    global bph bdx
+    return [expr {$bdx($k) * [peekw [expr {@sin64@ + 2 * ($bph($k) / 256)}]] / 8}]
 }
 
-# A new lit lamp: its head, its light, a spark, the chime.
-proc lightLamp {k} {
-    global lampsLit lampsAll score dark glowA glowN sparkT sparkX sparkY tst lit
-    set lit($k) 1
-    incr lampsLit
+proc crumbDraw {i k on} {
+    if {$on} {
+        queue [peekw [expr {@crmFix@ + 2 * $k}]]
+    } else {
+        queue [peekw [expr {@crmBreak@ + 2 * $k}]]
+    }
+}
+
+# A new lit lamp: its head, its light, a spark, the chime, and the gate
+# when it is the last lamp.
+proc lampShow {k} {
+    global lampsLit lampsAll glowA glowN sparkT sparkX sparkY scene last level
     addTen
-    set dark [expr {max(0, $dark - 1320)}]
     queue [peekw [expr {@lampPatch@ + 2 * $k}]]
     set glowA $k
     set glowN 0
@@ -780,183 +775,16 @@ proc lightLamp {k} {
     showScore
     showLamps
     if {$lampsLit == $lampsAll} { say 0 }
-    if {$tst} { puts "lamp $lampsLit of $lampsAll" }
+    if {$lampsLit == $lampsAll && $scene == $last} { queue [peekw [expr {@gateOpen@ + 2 * $level}]] }
 }
 
-# One frame: 0 goes on, 1 is the gate, 2 is the night.
-proc step {} {
-    global hx hy vx vy ground coyote buffer ride rideX spawnS
-    global scene first last dark frames inL inR inJ jumpHeld
-    global blkS blkE flrS flrE crmS crmE crmK crumb
-    global boatS boatE bph bstep boatX bdx nboat
-    global sprS sprE lampS lampE lit lampsLit lampsAll score tst onF lampI level
-    global acc c f feet fn i k ofeet t x0 x1 y pqN
-    incr frames
-    # The night: 6000 steps, as in the main game.
-    incr dark
-    if {$dark >= 6000} { return 2 }
-    # The jump key: a press fills the buffer, a release cuts the jump.
-    if {$inJ && !$jumpHeld} { set buffer 7 }
-    if {!$inJ && $jumpHeld && $vy < -43} { set vy [expr {$vy * 9 / 20}] }
-    set jumpHeld $inJ
-    # Run: speed up on a press, slow down on a release, less in the air.
-    if {$inR != $inL} {
-        set acc [expr {$ground ? 10 : 6}]
-        if {$inR} {
-            set vx [expr {min(58, $vx + $acc)}]
-        } else {
-            set vx [expr {max(-58, $vx - $acc)}]
-        }
-    } else {
-        set f [expr {$ground ? 9 : 3}]
-        if {$vx > $f} {
-            set vx [expr {$vx - $f}]
-        } elseif {$vx < -$f} {
-            set vx [expr {$vx + $f}]
-        } else {
-            set vx 0
-        }
-    }
-    if {$buffer > 0} { incr buffer -1 }
-    if {$ground} { set coyote 6 } elseif {$coyote > 0} { incr coyote -1 }
-    if {$buffer > 0 && $coyote > 0} {
-        set vy -134
-        set buffer 0
-        set coyote 0
-        set ground 0
-        set ride -1
-        sfxJump
-    }
-    set vy [expr {min(128, $vy + ($vy < 0 && $jumpHeld ? 6 : 9))}]
-    # The boats swing; a hero on a boat moves with it.
-    set k 0
-    for {set i $boatS} {$i < $boatE} {incr i 10} {
-        set bph($k) [expr {($bph($k) + $bstep($k)) & 16383}]
-        set boatX($k) [expr {[peekw [expr {@Lboat@ + $i}]] + $bdx($k) * [peekw [expr {@sin64@ + 2 * ($bph($k) / 256)}]] / 8}]
-        incr k
-    }
-    if {$ride >= 0} {
-        set x0 $boatX($ride)
-        set hx [expr {$hx + $x0 - $rideX}]
-        set rideX $x0
-    }
-    set hx [expr {$hx + $vx}]
-    # The sides of the blocks.
-    set feet [expr {$hy + 149}]
-    for {set i $blkS} {$i < $blkE} {incr i 6} {
-        if {$feet > [peekw [expr {@Lblk@ + $i + 2}]] + 43} {
-            set x0 [peekw [expr {@Lblk@ + $i}]]
-            set x1 [peekw [expr {@Lblk@ + $i + 4}]]
-            if {$hx + 107 > $x0 && $hx - 107 < $x1} {
-                set hx [expr {$vx > 0 ? $x0 - 107 : $x1 + 107}]
-                set vx 0
-            }
-        }
-    }
-    # The floors: the tops of the blocks, the ledges, the boards, and
-    # the boats. A floor stops a fall when the feet cross its top.
-    set ofeet $feet
-    set hy [expr {$hy + $vy}]
-    set feet [expr {$hy + 149}]
-    set ground 0
-    if {$vy >= 0} {
-        set i $onF
-        set fn [expr {($flrE - $flrS) / 8}]
-        while {$fn > 0} {
-            set y [peekw [expr {@Lflr@ + $i + 2}]]
-            if {$ofeet <= $y + 21 && $feet >= $y} {
-                set c [peekw [expr {@Lflr@ + $i + 6}]]
-                if {$hx + 85 > [peekw [expr {@Lflr@ + $i}]] && $hx - 85 < [peekw [expr {@Lflr@ + $i + 4}]] && ($c < 0 || $crumb($c) < 40)} {
-                    set hy [expr {$y - 149}]
-                    set vy 0
-                    set ground 1
-                    set ride -1
-                    set onF $i
-                    if {$c >= 0 && $crumb($c) == 0} { set crumb($c) 1 }
-                    break
-                }
-            }
-            incr i 8
-            if {$i >= $flrE} { set i $flrS }
-            incr fn -1
-        }
-        set k 0
-        for {set i $boatS} {$i < $boatE && !$ground} {incr i 10} {
-            set y [peekw [expr {@Lboat@ + $i + 2}]]
-            if {$ofeet <= $y + 21 && $feet >= $y} {
-                set x0 $boatX($k)
-                if {$hx + 85 > $x0 && $hx - 85 < $x0 + [peekw [expr {@Lboat@ + $i + 4}]] - [peekw [expr {@Lboat@ + $i}]]} {
-                    set hy [expr {$y - 149}]
-                    set vy 0
-                    set ground 1
-                    set ride $k
-                    set rideX $x0
-                }
-            }
-            incr k
-        }
-    }
-    # The boards break 40 frames after a step, and come back after 220.
-    set k $crmK
-    for {set i $crmS} {$i < $crmE} {incr i 6} {
-        if {$crumb($k) > 0} {
-            set t [expr {$crumb($k) + 1}]
-            set crumb($k) $t
-            if {$t == 40} { queue [peekw [expr {@crmBreak@ + 2 * $k}]] }
-            if {$t > 220} {
-                set crumb($k) 0
-                queue [peekw [expr {@crmFix@ + 2 * $k}]]
-            }
-        }
-        incr k
-    }
-    # A spring sends you high.
-    if {$ground} {
-        for {set i $sprS} {$i < $sprE} {incr i 4} {
-            if {abs($hx - [peekw [expr {@Lspr@ + $i}]]) < 213 && abs($hy + 149 - [peekw [expr {@Lspr@ + $i + 2}]]) < 64} {
-                set vy -205
-                set ground 0
-                sfxJump
-            }
-        }
-    }
-    # The lamps: one lamp of the street in each frame.
-    if {$lampE > $lampS} {
-        incr lampI 4
-        if {$lampI >= $lampE} { set lampI $lampS }
-        set i $lampI
-        set k [expr {$i / 4}]
-        if {!$lit($k) && abs($hx - [peekw [expr {@Llamp@ + $i}]]) < 235 && abs($hy - 85 - [peekw [expr {@Llamp@ + $i + 2}]]) < 469} {
-            lightLamp $k
-            if {$lampsLit == $lampsAll && $scene == $last} { queue [peekw [expr {@gateOpen@ + 2 * $level}]] }
-        }
-    }
-    # The edges of a street.
-    if {$hx > 9984} {
-        if {$scene < $last} {
-            set spawnS [expr {$scene + 1}]
-            enter $spawnS 171 1
-            if {$tst} { puts "street $scene" }
-        } elseif {$lampsLit == $lampsAll} {
-            return 1
-        } else {
-            set hx 9984
-        }
-    }
-    if {$scene == $last && $lampsLit < $lampsAll && $hx > 9301} {
-        set hx 9301
-        set vx 0
-    }
-    if {$hx < 107} {
-        if {$scene > $first} {
-            enter [expr {$scene - 1}] 9856 -1
-        } else {
-            set hx 107
-        }
-    }
-    if {$hy > 5163} { hurt }
-    return 0
+proc hurtShow {} {
+    say 1
 }
+
+# @rules@
+
+
 
 # ---- The jobs of a frame ----
 #

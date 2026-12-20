@@ -664,6 +664,14 @@ proc script {tst frames {start 0} {one 0} {dark 0}} {
     set f [open [file join $here lamplighter.tcl]]
     set game [read $f]
     close $f
+    # The rules of the game, shared with the other port, go in at the
+    # line "# @rules@".
+    set f [open [file join $here .. game rules.tcl]]
+    set rules [read $f]
+    close $f
+    set at [string first "\n# @rules@\n" $game]
+    if {$at < 0} { error "lamplighter.tcl has no line # @rules@" }
+    set game [string replace $game [expr {$at + 1}] [expr {$at + 10}] $rules]
     # The settings go after the header of the game.
     set cut [string first "namespace import" $game]
     set head [string range $game 0 [expr {$cut - 1}]]

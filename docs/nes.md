@@ -2,6 +2,13 @@
 
 Lamplighter runs on the NES, from a cartridge of 128 KB. The game is the script `nes/lamplighter.tcl` in the 6502 subset of Tcl. The 6502 compiler of ztcl compiles it to machine code for the 2A03, with no interpreter. [nes/README.md](../nes/README.md) has the game, the look, the controls, and the build.
 
+## The rules and the port
+
+The rules of the game are in `game/rules.tcl`, the same file as the C64 version: the hero, the floors, the boats, the boards, the springs, the lamps, the night, the water, and the edges. `nes/build.tcl` puts the file in the script at the line `# @rules@` of `nes/lamplighter.tcl`. The NES file keeps the PPU, the APU, the pad, the NMI, the banks, and the procs that the rules call: `input`, `enter`, `boatOfs`, `crumbDraw`, `lampShow`, `hurtShow`, `sfxJump`, and `sfxHurt`. [docs/c64-tech.md](c64-tech.md) has the list of these procs.
+
+- The check run (`nes/build.tcl -check`) gives the same events as before the split, and the shots of the simulator are the same to the pixel.
+- The code is 24,130 bytes, 243 bytes more than the build before the split with the same compiler. The compiler changes of the same step save more than that: the build before the split with the compiler before them had 25,514 bytes.
+
 ## Build and run
 
 ```sh
