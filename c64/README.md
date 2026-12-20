@@ -18,11 +18,12 @@ Night falls on a hill town, and you carry the last flame. Light each lamp of a s
 ## The look
 
 - A character set of its own: a font for the text and multicolor tiles for the cobbles, the bricks, the ledges, the boards, the water, the springs, the gate, and the lamps. No character comes from the ROM of the C64.
-- A raster interrupt changes the colors of the background on 12 lines of each frame. The bar at the top is black. The sky has 10 bands from dusk to the ground, with a row of dots between two bands, so the colors go from one to the next with no hard edge.
-- A backdrop in two layers: far hills in blue and a town of black roofs with gold windows. Each street shows the layers at its own place, and the hills move less than the roofs from one street to the next.
-- The water moves, and the flame flickers.
-- The hero is a multicolor sprite with a cloak, a face, and a pole: a frame to stand, 4 frames of a walk, and a frame of a jump, to the left and to the right.
-- A lit lamp has a light behind it: a sprite of dots, twice as wide and high, behind the roofs and the stone. Its light falls on the cobbles under it.
+- A raster interrupt changes the colors of the background on 15 lines of each frame. The bar at the top is black. The sky has 10 bands from dusk to the ground, with a row of dots between two bands, so the colors go from one to the next with no hard edge. Each stage of the night has a raster table of its own.
+- The stone has three tones, with the light from the top left: the light of the cell, a grey shadow, and a black edge.
+- A backdrop in two layers: far hills in grey and a town of black roofs with gold windows, and the glow of the sky on the top of each roof. Each street shows the layers at its own place, and the hills move less than the roofs from one street to the next.
+- The water moves and has glints, and the flame flickers.
+- The hero is a multicolor sprite in the style of the main game: a black hat, a face, a cloak, and a pole. It has a frame to stand, 4 frames of a walk, and a frame of a jump, to the left and to the right. The cloak is brighter in the light of a lamp.
+- A lit lamp has a halo sprite behind it. Its light falls on the stone and the water near it, in yellow near the lamp and in red at the edge, and spreads over some frames.
 - The title has a logo of characters in gold and orange with a shadow, the town at dusk, and a line of text that moves one pixel at a time with the fine scroll of the VIC-II.
 - The screen fades to black and back between the streets and the levels.
 
@@ -36,7 +37,7 @@ Night falls on a hill town, and you carry the last flame. Light each lamp of a s
 | W or Space | Jump |
 | Fire or Space | Start, and go on after the end of a level |
 
-The KERNAL reads one key at a time. With the keys, a jump stops the walk. Use the joystick for a jump while you walk. In VICE, the menu Settings, Input devices, Joystick maps the keys of the host to the joystick in port 2.
+The game reads the rows of the keyboard itself, so a jump while you walk works with the keys too. In VICE, the menu Settings, Input devices, Joystick maps the keys of the host to the joystick in port 2.
 
 ## Build
 
@@ -70,10 +71,10 @@ The memory of the C64:
 
 ## Run in VICE
 
-Use `x64sc`, the C64 of VICE 3.x:
+Use `x64sc`, the C64 of VICE 3.x. The game is for the NTSC C64, and runs on a PAL C64 at the same speed:
 
 ```sh
-x64sc -autostart build/lamplighter.prg
+x64sc -ntsc -autostart build/lamplighter.prg
 ```
 
 On a C64, copy the file to a disk, then type `LOAD "LAMPLIGHTER",8` and `RUN`.
@@ -82,9 +83,9 @@ To take a picture with no window, for a test, run VICE on a virtual display. `-a
 
 ```sh
 Xvfb :97 -screen 0 1024x768x24 &
-DISPLAY=:97 x64sc -default -sounddev dummy -autostartprgmode 1 \
+DISPLAY=:97 x64sc -default -ntsc -sounddev dummy -autostartprgmode 1 \
     -autostart build/lamplighter.prg -limitcycles 6000000 -exitscreenshot title.png
-DISPLAY=:97 x64sc -default -sounddev dummy -autostartprgmode 1 \
+DISPLAY=:97 x64sc -default -ntsc -sounddev dummy -autostartprgmode 1 \
     -autostart build/lamplighter-demo1.prg -limitcycles 9000000 -exitscreenshot street.png
 ```
 
@@ -98,7 +99,7 @@ The first picture shows the title. The second shows the first street of Lantern 
 - The game has no pause and no touch input.
 - The game has no particles, no shake, and no music during a level.
 - The physics uses ints in 1/32 of a pixel of the screen, so the speeds round to the nearest 1/32.
-- The KERNAL clock gives the frames: 60 a second, as the main game. A frame of the physics uses from 11,000 to 15,000 cycles of the 6502 in the simulator, and a tick of the clock is about 16,400 cycles. A frame that uses more time than a tick makes the game slower, and the night comes later in seconds.
+- The game runs at the 60 frames a second of the NTSC C64, as the main game: line 250 of the raster sets a flag, and each frame waits for it. A frame has 17,095 cycles. A usual frame of play needs from 7,000 to 12,000, and the worst frame of each level fits in the frame. A PAL C64 shows 50 frames a second: there, each fifth frame has two steps, so the game has the same speed. [The techniques](../docs/c64-tech.md) has the cost of each part of a frame.
 
 ## Licenses
 

@@ -31,4 +31,5 @@ pages {
     docs/c64.md           c64.html          "Commodore 64"
     group Source
     docs/build.md         build.html        "Build from source"
+    docs/c64-tech.md      c64-tech.html     "C64 techniques"
 }

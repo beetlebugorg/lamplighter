@@ -710,33 +710,58 @@ proc night {} {
 
 proc nightBar {} {
     global dark bar barT
-    # n = (6000 - dark) / 50, and barT = 6001 - 50 n is the dark of the
-    # next step down: in the usual frame a compare gives n, with no
+    # n = (6000 - dark) / 50, and the dark is in barT - 50 to barT - 1.
+    # The bar moves at most 8 steps, one cell, in each call, with no
     # divide.
-    if {$bar >= 0 && $dark < $barT && $dark >= $barT - 50} { return }
-    if {$bar >= 0 && $dark >= $barT && $dark < $barT + 50} {
-        set n [expr {$bar - 1}]
-    } else {
+    if {$bar < 0} {
         set n [expr {(6000 - $dark) / 50}]
+        set barT [expr {6001 - 50 * $n}]
+    } else {
+        if {$dark < $barT && $dark >= $barT - 50} { return }
+        set n $bar
+        set k 8
+        while {$k > 0 && $n > 0 && $dark >= $barT} {
+            incr n -1
+            incr barT 50
+            incr k -1
+        }
+        while {$k > 0 && $dark < $barT - 50} {
+            incr n
+            incr barT -50
+            incr k -1
+        }
     }
-    set barT [expr {6001 - 50 * $n}]
-    if {$n != $bar} {
-        # The cells from the old end of the bar to the new: a poke of the
-        # character, at row 1 from column 25. A new color is a fill of
-        # the color RAM of the 15 cells.
+    if {$n == $bar} { return }
+    # The cells from the old end of the bar to the new: a poke of the
+    # character, at row 1 from column 25. A new color is a fill of the
+    # color RAM of the 15 cells: red under 40 steps, else yellow.
+    if {$bar < 0} {
+        fill -10175 15 [expr {$n < 40 ? 2 : 7}]
         set c0 0
-        set c1 15
-        if {$bar >= 0} {
-            set c0 [expr {min($n, $bar) / 8}]
-            set c1 [expr {min(15, max($n, $bar) / 8 + 1)}]
+        set c1 14
+    } else {
+        if {$n < 40} {
+            if {$bar >= 40} { fill -10175 15 2 }
+        } elseif {$bar < 40} {
+            fill -10175 15 7
         }
-        if {$bar < 0 || ($n < 40) != ($bar < 40)} { fill -10175 15 [expr {$n < 40 ? 2 : 7}] }
-        set bar $n
-        set p [expr {$n - 8 * $c0}]
-        for {set o [expr {-16319 + $c0}]} {$o < -16319 + $c1} {incr o} {
-            poke $o [expr {@bar0@ + ($p > 8 ? 8 : ($p < 0 ? 0 : $p))}]
-            incr p -8
+        set c0 [expr {min($n, $bar) >> 3}]
+        set c1 [expr {min(14, max($n, $bar) >> 3)}]
+    }
+    set bar $n
+    set p [expr {$n - 8 * $c0}]
+    set o [expr {-16319 + $c0}]
+    set e [expr {-16319 + $c1}]
+    while {$o <= $e} {
+        if {$p >= 8} {
+            poke $o [expr {@bar0@ + 8}]
+        } elseif {$p > 0} {
+            poke $o [expr {@bar0@ + $p}]
+        } else {
+            poke $o @bar0@
         }
+        incr p -8
+        incr o
     }
 }
 
@@ -1230,8 +1255,9 @@ proc play {n} {
         # hero in the odd frames, one in each.
         incr vf
         set t [expr {$vf & 15}]
-        if {$busy} {
-            # The step had an event: the work of the schedule waits.
+        if {$busy || $extra} {
+            # The step had an event, or the frame had two steps on PAL:
+            # the work of the schedule waits.
             set busy 0
         } elseif {($t & 1) == 0} {
             if {$glowK >= 0} {
