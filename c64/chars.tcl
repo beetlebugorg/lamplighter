@@ -25,9 +25,9 @@
 #   write. A star is the color RAM: white. $D023 is mid grey for the
 #   tiles, as in the hills.
 # - The hills, rows 12 to 14: the sky as the background, light red in
-#   $D022, and mid grey for the tiles in $D023. Rows 15 and 16: blue as
-#   the background, and purple in the color RAM.
-# - The town, rows 17 to 21: blue, mid grey, and black. The windows are
+#   $D022, and mid grey for the tiles in $D023.
+# - The town, rows 15 to 21: blue, mid grey, and black. The hills of
+#   rows 15 and 16 are purple in the color RAM. The windows are
 #   yellow and the roofs red in the color RAM.
 # - The street, rows 22 to 24: the water blue (the glints change it),
 #   dark grey, and mid grey. The top of the cobbles is white in the
@@ -266,8 +266,6 @@ proc chNeeds {q} {
             if {[string first a $px] >= 0} { lset row [expr {$k % 2}] [lindex $ramp [expr {$k + 1}]] }
         } elseif {$r <= 14} {
             set row [list [lindex $bands [expr {$r - 3}]] 10 $chHigh]
-        } elseif {$r <= 16} {
-            set row [list $chBg - $chHigh]
         } elseif {$r <= 21} {
             set row [list $chBg {*}$chTown]
         } else {

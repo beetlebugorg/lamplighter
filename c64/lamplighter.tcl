@@ -235,7 +235,7 @@ proc cell {row col ch} {
 # row 22, the town from row 17, else high: the sky and the hills.
 proc vband {i} {
     if {$i >= 880} { return @vS@ }
-    if {$i >= 680} { return 0 }
+    if {$i >= 600} { return 0 }
     return @vH@
 }
 
