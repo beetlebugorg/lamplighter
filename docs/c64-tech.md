@@ -197,6 +197,7 @@ Each try, with its result. A try stays only with a gain that is real and stable.
 | A dither in the sky, the ridges, and the halo | Dropped: the bands of solid color look cleaner. |
 | Moths, sparks as sprites, fog bands | Not done: the 8 sprites are in use on the street lines, and the code space has no room. The halo flash and the flame colors take the place of sparks. |
 | The effects in the frame of the move of the hero | Replaced: they made the worst frame of level 3 on NTSC 65 units. At the end of the frame, with the governor: 57. |
+| The cause of the slow second step on PAL | Measured with a fixed loop of 300 adds in VICE on PAL: 130 units of 256 cycles with no interrupt, 139 with 8 raster interrupts, 147 to 167 with 17, and 152 with 8 interrupts and 8 sprites on. The interrupts and the sprites take about 4,000 cycles of a frame, and all of them fall in the second step, which runs while the raster draws the screen. The compact raster table removed 9 of the interrupts. |
 | Two steps in each fifth frame on PAL, always | Replaced: the second step goes in the next frame when the first step ends more than 100 lines after line 250. |
 | The bar of the light with a divide in each call | Replaced: the bar moves one step with a compare, and at most one cell in a call. A step went from 2,340 to 1,550 cycles. |
 | A loop of the bands with local variables | Dropped: 5,700 cycles for 11 bands. A table for each stage replaced it. |
