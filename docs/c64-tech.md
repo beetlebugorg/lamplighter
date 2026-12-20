@@ -87,7 +87,28 @@ The handler now works one interrupt ahead. Each interrupt loads the register and
 
 ## The look
 
-### A multicolor bitmap under a text bar
+### Multicolor characters with the colors of each band
+
+Release r8 (branch `c64-r8`) shows rows 3 to 24 in multicolor characters, not in the bitmap. A change of a cell is 2 writes, and the slide of a street can move the screen with $D016 and a copy of 880 codes. The font stays at $E000 for rows 0 to 2 ($D018 = $18). The characters of the street are at $E800: line 75 writes $D018 = $1A. The start of play copies the characters to $E800 from the tables.
+
+A multicolor character has the background, $D022, $D023, and its color RAM (0 to 7). The raster table sets the 3 shared colors for each band of rows, so each band gets its own colors from the 16:
+
+- The sky, rows 3 to 11: "." and "a" of the dither of each row use 2 of the 3 registers. The registers of each row come from a search (`build.tcl -skymap`) that puts the changes of all 6 stages on the fewest raster lines. A star is the color RAM: white.
+- The hills, rows 12 to 16: the sky as the background, light red, and purple. The blue of the hills is the color RAM.
+- The town, rows 17 to 21: blue, light red, and black. The windows are yellow in the color RAM.
+- The street, rows 22 to 24: the water blue, dark grey, and mid grey. The top of the cobbles is white in the color RAM; the light of a lamp turns it red, then yellow.
+
+The VIC-II shows a sprite in front of the background and $D022, and behind $D023 and the color RAM. So the black of the houses is in $D023, and a post or a lamp has no $D022: the halo stays behind them.
+
+Each tile has a second character for the street band. blitCell adds the offset for a tile in rows 22 to 24. The build fits each code of the bitmap to the colors of its band: each color goes to the nearest of the 4 values, with the brightness first. The characters after the last tile are a pool: a post or a bar of the gate over the backdrop takes a character of the pool, which the game makes from the 2 characters.
+
+A raster interrupt costs about 250 cycles. The scheduler of the table (`chars.tcl`) puts each write on any line from the row after the last row that shows the old color to the row that shows the new one, and puts the writes on as few lines as it can. The table of stage 0 has 7 lines, as in r7. Each stage has its whole table in the tables, so a new stage is one copy of 80 bytes.
+
+- Cost: a new stage changes the cells only when the stars come out. A gate job does a third of a cell: the backdrop, or half of the bars.
+- Meter (VICE x64sc, units of 256 cycles, levels 1 to 5): NTSC 54, 47, 58, 54, 59; PAL 53, 44, 57, 65, 54. The budget is 66.8 on NTSC and 76.8 on PAL. r7 on the same meter: NTSC 60, 46, 59, 54, 58; PAL 74, 45, 68, 47, 58.
+- Open: a tile in the rows of the sky or the hills has the colors of that band, not the town (level 2 and level 5). The light blue top of the water is gone.
+
+### A multicolor bitmap under a text bar (r7)
 
 Rows 0 to 2 are text, and rows 3 to 24 are a multicolor bitmap. $D018 is $18 in both modes: the screen at $C400, and the characters and the bitmap at $E000. So the change of mode at line 75 is one write of $D011. The font is the first 800 bytes of the bitmap, under the rows of text. Each cell of the bitmap has 3 colors of its own and the background, in place of 1 color and 3 shared colors in a multicolor character set.
 

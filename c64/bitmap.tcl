@@ -345,7 +345,7 @@ proc townPic {} {
                 lset row($y) [expr {$cx + 1}] 0
             }
         }
-        # Two windows: gold, with an orange frame and a cross bar; one
+        # Two windows: gold, with a black frame and a cross bar; one
         # house in three has one dark window.
         set n 0
         foreach wx [list [expr {$x0 + $w / 4}] [expr {$x0 + 3 * $w / 4 - 2}]] {
@@ -353,28 +353,27 @@ proc townPic {} {
             for {set y [expr {$top + 4}]} {$y < $top + 10 && $y < 40} {incr y} {
                 for {set x $wx} {$x < $wx + 2} {incr x} {
                     set edge [expr {$y == $top + 4 || $y == $top + 9}]
+                    # Gold panes with a black frame and bar: the cell of a
+                    # character has one color of its own.
                     if {$lit} {
-                        set c [expr {$edge ? 8 : ($y == $top + 6 ? 8 : 7)}]
+                        set c [expr {$edge || $y == $top + 6 ? 0 : 7}]
                     } else {
-                        set c [expr {$edge ? 9 : 0}]
+                        set c 0
                     }
                     lset row($y) $x $c
                 }
             }
             # The light of the window on the wall under it.
             set y [expr {$top + 10}]
-            if {$lit && $y < 40} {
-                lset row($y) $wx 9
-                lset row($y) [expr {$wx + 1}] 9
-            }
+
             incr n
         }
-        # A door at the foot of the house.
+        # A red door at the foot of the house.
         set dx [expr {int($mid) - 1}]
         for {set y [expr {$top + 13}]} {$y < 40} {incr y} {
             if {$y < $top + 22} {
-                lset row($y) $dx [expr {$y == $top + 13 ? 8 : 9}]
-                lset row($y) [expr {$dx + 1}] [expr {$y == $top + 13 ? 8 : 9}]
+                lset row($y) $dx 2
+                lset row($y) [expr {$dx + 1}] 2
             }
         }
         incr k
@@ -476,7 +475,9 @@ proc bmBuild {} {
     }
     # The step of light of a color of the color RAM.
     set B(rank) [lrepeat 16 0]
-    foreach {col s} {10 1 7 2 1 3} { lset B(rank) $col $s }
+    # The color RAM of a step in multicolor characters: red, then
+    # yellow, each with bit 3 on. Step 3 is yellow too.
+    foreach {col s} {10 1 15 2} { lset B(rank) $col $s }
     # The sky of each stage: for rows 3 to 22 the byte of the screen and
     # the color RAM.
     set B(skyTab) {}
