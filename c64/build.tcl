@@ -433,12 +433,14 @@ switch -- [lindex $argv 0] {
             "    while \{1\} \{\n        waitFrame\n        if \{$gtNext"
             "    poke 56580 255\n    poke 56581 255\n    poke 56590 17\n    set mx 0\n    while \{1\} \{\n        waitFrame\n        set m0 [peek 56581]\n        set glowOn0 [expr \{$glowK >= 0\}]\n        set ms $scene\n        if \{$gtNext"
             "        if \{$r == 1\} \{ return 1 \}\n        if \{$r == 2\} \{ return 0 \}\n        if \{$tst"
-            "        set m1 [expr \{($m0 - [peek 56581]) & 255\}]\n        if \{$ms == $scene && $m1 > $mx\} \{\n            set mx $m1\n            poke -15323 [expr \{48 + $mx / 10\}]\n            poke -15322 [expr \{48 + $mx % 10\}]\n            poke -15326 [expr \{1 + $t\}]\n            poke -15325 [expr \{1 + $ready\}]\n            poke -15324 [expr \{48 + $r + 4 * $glowOn0\}]\n            poke -15321 [expr \{48 + $extra\}]\n        \}\n        if \{$r == 1\} \{ return 1 \}\n        if \{$r == 2\} \{ return 0 \}\n        if \{$tst"
+            "        set m1 [expr \{($m0 - [peek 56581]) & 255\}]\n        if \{$ms == $scene && $m1 > $mx\} \{\n            set mx $m1\n            poke -15323 [expr \{48 + $mx / 10\}]\n            poke -15322 [expr \{48 + $mx % 10\}]\n            poke -15326 [expr \{1 + $t\}]\n            poke -15325 [expr \{1 + $ready\}]\n            poke -15324 [expr \{48 + $r + 4 * $glowOn0\}]\n            poke -15321 [expr \{48 + $two\}]\n        \}\n        if \{$r == 1\} \{ return 1 \}\n        if \{$r == 2\} \{ return 0 \}\n        if \{$tst"
         }
         set map [lmap x $map { subst -nocommands -novariables $x }]
         set g2 [string map $map $game]
         if {$g2 eq $game} { error "no loop of play to time" }
         set g2 [string map [list "proc showScore \{\} \{\n" "proc showScore \{\} \{\n    return\n"] $g2]
+        # The text of the title does not fit with the meter.
+        set g2 [string map {"Night falls on a hill town, and you" "" "carry the last flame. Light each lamp" "" "of a street before the night comes." ""} $g2]
         set prg [ztcl::c64::build $g2 -board c64]
         set f [open $out wb]
         puts -nonewline $f $prg

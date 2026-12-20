@@ -81,6 +81,11 @@ set msb 0
 set face 64
 set fifth 0
 set extra 0
+# The stage that waits for stageApply, or -1, and the range of dark of
+# the stage.
+set nq -1
+set dlo 0
+set dhi 1000
 # 1 when the second step of a PAL frame waits for the next frame.
 set owe 0
 set pal 0
@@ -355,20 +360,37 @@ proc skyCodes {r} {
 # stage q of the night, dim steps darker.
 proc bands {q dim} { bandsTo @gametbl@ $q $dim }
 
-# The backgrounds of a raster table: rows 3 to hillRow (build.tcl).
+# The backgrounds of a raster table: rows 3 to hillRow (build.tcl). A
+# row with the color of the row above it has no entry, so each change
+# of color costs one interrupt. The entries of a stage are the same for
+# each dim, so a fade writes the table in place.
 proc bandsTo {tb q dim} {
     set s [expr {@stages@ + @nbands@ * $q}]
     set e [expr {$s + @nbands@}]
     set t [expr {$tb + 15}]
+    set line 75
+    set p 255
     while {$s != $e} {
         set c [peek $s]
-        if {$dim} {
-            for {set d 0} {$d < $dim} {incr d} { set c [peek [expr {@fade@ + $c}]] }
+        if {$c != $p} {
+            set p $c
+            if {$dim} {
+                for {set d 0} {$d < $dim} {incr d} { set c [peek [expr {@fade@ + $c}]] }
+            }
+            poke [expr {$t - 3}] $line
+            poke [expr {$t - 2}] 33
+            poke [expr {$t - 1}] 208
+            poke $t $c
+            incr t 4
         }
-        poke $t $c
         incr s
-        incr t 4
+        incr line 8
     }
+    poke [expr {$t - 3}] 250
+    poke [expr {$t - 2}] 2
+    poke [expr {$t - 1}] 0
+    poke $t 1
+    poke [expr {$t + 1}] 0
 }
 
 # The colors of a stage of the night on the cells of the sky of row r:
@@ -833,9 +855,11 @@ proc showLamps {} {
 # The light that is left as a bar of 120 pixels in 15 cells, and the
 # colors of the sky in 6 stages.
 proc night {} {
-    global jobs dk
+    global jobs dk dhi
     nightBar
+    set dhi 0
     nightStage
+    stageApply
     set dk 0
     set jobs [expr {$jobs & 47}]
 }
@@ -901,16 +925,34 @@ proc nightBar {} {
 # top of the next frame, with no copy. The colors of the cells of the
 # sky change one row in each job, from the top down.
 proc nightStage {} {
-    global dark stage jobs gtNext gt sk
-    set q [expr {min(5, $dark / 1000)}]
-    if {$q != $stage} {
-        set stage $q
+    global dark stage nq dlo dhi
+    # The stage is min(5, dark / 1000). The division comes only when
+    # dark leaves the range of the stage.
+    if {$dark >= $dhi || $dark < $dlo} {
+        set nq [expr {min(5, $dark / 1000)}]
+        setRange $nq
+    }
+}
+
+# The range of dark of stage q.
+proc setRange {q} {
+    global dlo dhi
+    set dlo [expr {1000 * $q}]
+    set dhi [expr {$q < 5 ? $dlo + 1000 : 32767}]
+}
+
+# The new stage, in its own frame after nightStage.
+proc stageApply {} {
+    global stage jobs gtNext gt sk nq
+    if {$nq != $stage} {
+        set stage $nq
         # The table that is not on the screen gets the new colors.
         set gtNext [expr {$gt == @stagetbl@ ? @gametbl@ : @stagetbl@}]
-        bandsTo $gtNext $q 0
+        bandsTo $gtNext $nq 0
         set jobs [expr {$jobs | 16}]
-        set sk [expr {@skytab@ + 40 * $q - 6}]
+        set sk [expr {@skytab@ + 40 * $nq - 6}]
     }
+    set nq -1
 }
 
 # The message of row 2: 0 clears it, 1 the gate, 2 the water.
@@ -1331,15 +1373,14 @@ proc show {} {
 # The hat of the hero on its background.
 proc rim {} {
     global hx hy rowAt
-    # The black hat goes dark grey where the cell behind it has black:
-    # a black wall or roof, or a black sky. Else it stays black, as the
-    # hat of the main game.
+    # The black hat goes dark grey where the cell behind it has black: a
+    # black wall or roof. Else it stays black, as the hat of the main
+    # game.
     set r [rowOf [expr {$hy - 256}]]
     set k 0
     if {$r > 2} {
         set c [peek [expr {-15360 + [lindex $rowAt $r] + [colOf $hx]}]]
-        set b [peek [expr {@gametbl@ + 3 + 4 * min($r, 16)}]]
-        if {($c & 15) == 0 || $c < 16 || $b == 0} { set k 11 }
+        if {($c & 15) == 0 || $c < 16} { set k 11 }
     }
     poke 53285 $k
 }
@@ -1349,7 +1390,7 @@ proc rim {} {
 # Plays level n: 1 when its gate is reached, 0 when the night falls.
 proc play {n} {
     global cqC cqE
-    global glowK glowC glowR glowP glowA starO jobs extra vf ready gt gtNext busy owe
+    global glowK glowC glowR glowP glowA starO jobs extra vf ready gt gtNext busy owe nq
     global level first last scene spawnS hx hy vx vy ground dark frames
     global lampsLit lampsAll lit msgT lvlAt lampAt tst tframe stage startDark shotLit shotStreet
     set level $n
@@ -1361,6 +1402,8 @@ proc play {n} {
     set dark $startDark
     set startDark 0
     set stage [expr {min(5, $dark / 1000)}]
+    setRange $stage
+    set nq -1
     set frames 0
     set spawnS $first
     set hy 3200
@@ -1425,6 +1468,8 @@ proc play {n} {
                 }
                 if {$glowP >= @pool@ + 110} { set glowK -1 }
             }
+        } elseif {$t == 3 && $nq >= 0} {
+            stageApply
         } elseif {$ready != 0} {
             job
         } elseif {$t == 1} {
