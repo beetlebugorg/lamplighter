@@ -10,12 +10,16 @@
 # two is a shift on the 6502, so the code of a frame divides only by
 # powers of two. A block, a ledge, a lamp, and the water are characters.
 # The hero, the flame, and the boats are sprites. The night darkens the
-# border and the sky. The KERNAL clock at $A2 (60 ticks a second) gives
-# the frames, so the night comes in 100 seconds as in the main game.
+# border and the sky. The game runs at the 50 frames a second of the
+# PAL screen: the raster table sets the byte at $02 at line 250, and a
+# frame waits for it. The speeds are 6/5 of those of the main game at
+# 60 frames a second, and the night comes in 100 seconds as in the main
+# game. The timer of the CIA is off, so the KERNAL does not read the
+# keyboard: the game reads the rows of the keyboard itself.
 #
 # The input is the joystick in port 2, or the keys A, D, and W or
 # Space. With tst set to 1 the input comes from a fixed pattern, the
-# frames do not wait for the clock, and the game prints each event, so
+# frames do not wait for the screen, and the game prints each event, so
 # the simulator of ztcl::c64 runs it (c64/build.tcl -check). With demo
 # set to 1 the input comes from the same pattern, and a wait for fire is
 # a wait of 2 seconds (c64/build.tcl -demo).
@@ -73,9 +77,22 @@ set stage -1
 set bar -1
 set sfxT 0
 set chimeT 0
-set clock 0
 set msb 0
 set face 16
+set fifth 0
+set lx 0
+set lx1 0
+set lo 0
+set lp 0
+set lt 0
+# The lamp whose light spreads, and the row of the light; -1 for none.
+set glowK -1
+set glowC 0
+set hudDirty 0
+set glowR 0
+set glowP 0
+set glowH 0
+
 # The temporaries of step, show, and readInput: globals are faster than
 # locals on the 6502.
 set acc 0
@@ -103,6 +120,7 @@ set glowMsb 0
 
 ztcl::board::array lit 64
 ztcl::board::array crumb 32
+ztcl::board::array dith 5
 # The boats of the street: the phase in 1/16384 of a swing, the step of
 # the phase in a frame, the x0 of now, and the offset for each of 64
 # steps of the swing.
@@ -192,6 +210,10 @@ proc video {} {
     poke 53289 8
     poke 53290 8
     poke 53277 252
+    # The timer interrupt of the CIA off: no clock and no keyboard of
+    # the KERNAL, and more time for each frame.
+    poke 56333 127
+    peek 56333
     fill -8192 128 0
     poke -15368 16
     poke -15367 28
@@ -208,17 +230,21 @@ proc unblank {} { poke 53265 [expr {([peek 53265] & 127) | 16}] }
 # ---- The colors of the night ----
 
 # Sets the colors of the bands of the raster table to stage q of the
-# night, dim steps darker. A band has 2 writes: the sky, then the color
-# of its dither, the sky of the band above.
+# night, dim steps darker. The dither at the top of bands 1 to 4 is in
+# the color of the band above: a fill of the colors of its row, only
+# when that color changes.
 proc bands {q dim} {
+    global dith
     set src [expr {@stages@ + 12 * $q}]
     set prev 0
     for {set k 0} {$k < 11} {incr k} {
         set c [peek [expr {$src + $k}]]
         for {set d 0} {$d < $dim} {incr d} { set c [peek [expr {@fade@ + $c}]] }
-        set t [expr {@gametbl@ + 12 + 8 * $k}]
-        poke [expr {$t + 3}] $c
-        if {$k < 10} { poke [expr {$t + 7}] [expr {$k == 0 ? $c : $prev}] }
+        poke [expr {@gametbl@ + 15 + 4 * $k}] $c
+        if {$k > 0 && $k < 5 && $dith($k) != $prev} {
+            set dith($k) $prev
+            fill [expr {-10160 + 80 * $k}] 40 [expr {8 + $prev}]
+        }
         set prev $c
     }
 }
@@ -288,6 +314,7 @@ proc halo {k} {
 # hills and the roofs at their own offset for each street, so they move
 # slower than the street from one street to the next.
 proc backdrop {s} {
+    global dith
     fill -16304 400 32
     for {set r 4} {$r < 12} {incr r 2} { fill [expr {-16384 + 40 * $r}] 40 @dither@ }
     for {set i 0} {$i < @nstars@} {incr i} {
@@ -295,6 +322,7 @@ proc backdrop {s} {
         poke [expr {-16384 + [peek $o] + 256 * [peek [expr {$o + 1}]]}] [peek [expr {$o + 2}]]
     }
     fill -10160 400 14
+    for {set k 0} {$k < 5} {incr k} { set dith($k) 6 }
     set fo [expr {(8 * $s) & 31}]
     set no [expr {(20 * $s) % 48}]
     for {set r 0} {$r < 5} {incr r} {
@@ -324,10 +352,10 @@ proc drawBlocks {} {
             set o [expr {[lindex $rowAt $r] + $c0}]
             if {$r == $r0} {
                 fill [expr {-16384 + $o}] $n @cobble@
-                fill [expr {-10240 + $o}] $n 12
+                fill [expr {-10240 + $o}] $n 8
             } else {
                 fill [expr {-16384 + $o}] $n [expr {$r & 1 ? @brick@ : @brick2@}]
-                fill [expr {-10240 + $o}] $n 14
+                fill [expr {-10240 + $o}] $n 8
             }
         }
     }
@@ -339,9 +367,9 @@ proc drawWater {s} {
         set c0 [colOf [peekw [expr {@Lwat@ + $i}]]]
         set n [expr {[colEnd [peekw [expr {@Lwat@ + $i + 2}]]] - $c0}]
         fill [expr {-15464 + $c0}] $n @water@
-        fill [expr {-9320 + $c0}] $n 14
+        fill [expr {-9320 + $c0}] $n 11
         fill [expr {-15424 + $c0}] $n @deep@
-        fill [expr {-9280 + $c0}] $n 14
+        fill [expr {-9280 + $c0}] $n 11
     }
 }
 
@@ -355,7 +383,7 @@ proc drawLedge {x0 y x1 ch color} {
 proc drawLedges {s} {
     global ledAt crmS crmE crmK crumb
     for {set i [lindex $ledAt $s]} {$i < [lindex $ledAt [expr {$s + 1}]]} {incr i 6} {
-        drawLedge [peekw [expr {@Lled@ + $i}]] [peekw [expr {@Lled@ + $i + 2}]] [peekw [expr {@Lled@ + $i + 4}]] @ledge@ 12
+        drawLedge [peekw [expr {@Lled@ + $i}]] [peekw [expr {@Lled@ + $i + 2}]] [peekw [expr {@Lled@ + $i + 4}]] @ledge@ 8
     }
     set k $crmK
     for {set i $crmS} {$i < $crmE} {incr i 6} {
@@ -373,8 +401,7 @@ proc drawSprings {} {
 }
 
 # A lamp: its head, and its post down to the first solid tile. A lit
-# lamp has a light behind it, and its light falls on the cobbles under
-# it: gold in the middle, red at the sides.
+# lamp has a light behind it, and its light falls on the stone near it.
 proc drawLamp {k} {
     global lit
     set c [colOf [peekw [expr {@Llamp@ + 4 * $k}]]]
@@ -387,18 +414,50 @@ proc drawLamp {k} {
         cell $y $c @post@ 8
         incr y
     }
-    if {!$on} { return }
-    if {$y < 25} {
-        for {set x [expr {$c - 1}]} {$x <= $c + 1} {incr x} {
-            if {$x >= 0 && $x < 40 && [cellAt $y $x] == @cobble@} { cell $y $x @cobble@ [expr {$x == $c ? 15 : 10}] }
+}
+
+# The light of a lamp on the stone: the cells of the stone, the bricks,
+# the ledges, the boards, and the water in 11 columns and 10 rows round
+# the lamp get the light of the table @pool@ for their distance, yellow
+# near the lamp and red further out. A cell keeps a brighter light of
+# another lamp: the cyan glints of the water change only to yellow. One
+# row of the light in each call, from column c + a to c + b: c and r
+# are the cell of the row under the lamp, and p the row of @pool@.
+proc lightRow {c r p a b} {
+    global rowAt lx lx1 lo lp lt
+    if {$r < 2 || $r > 24} { return }
+    set lx1 [expr {min(39, $c + $b)}]
+    set lx [expr {max(0, $c + $a)}]
+    set lo [expr {-16384 + [lindex $rowAt $r] + $lx}]
+    set lp [expr {$p + 5 - $c + $lx}]
+    # The screen code at lo, and its color 6144 bytes after it.
+    while {$lx <= $lx1} {
+        if {[peek $lo] >= @fg@} {
+            set lt [peek $lp]
+            if {$lt > ([peek [expr {$lo + 6144}]] & 7)} { poke [expr {$lo + 6144}] [expr {8 + $lt}] }
         }
+        incr lo
+        incr lp
+        incr lx
+    }
+}
+
+proc lightAll {k} {
+    set c [colOf [peekw [expr {@Llamp@ + $k * 4}]]]
+    set r [expr {[rowOf [peekw [expr {@Llamp@ + $k * 4 + 2}]]] - 3}]
+    for {set p @pool@} {$p < @pool@ + 110} {incr p 11} {
+        lightRow $c $r $p -5 5
+        incr r
     }
 }
 
 proc drawLamps {} {
-    global lampS lampE
+    global lampS lampE lit
     for {set i $lampS} {$i < $lampE} {incr i 4} {
         drawLamp [expr {$i / 4}]
+    }
+    for {set i $lampS} {$i < $lampE} {incr i 4} {
+        if {$lit([expr {$i / 4}])} { lightAll [expr {$i / 4}] }
     }
 }
 
@@ -439,7 +498,7 @@ proc parts {s} {
     set k 0
     for {set i $boatS} {$i < $boatE} {incr i 10} {
         set bph($k) 0
-        set bstep($k) [expr {16384 / [peekw [expr {@Lboat@ + $i + 8}]]}]
+        set bstep($k) [expr {16384 / ([peekw [expr {@Lboat@ + $i + 8}]] * 5 / 6)}]
         set dx [expr {[peekw [expr {@Lboat@ + $i + 6}]] / 8}]
         for {set j 0} {$j < 64} {incr j} {
             set boff([expr {64 * $k + $j}]) [expr {$dx * $sin64($j) / 8}]
@@ -505,7 +564,12 @@ proc showLamps {} {
 # The light that is left as a bar of 120 pixels in 15 cells, and the
 # colors of the sky in 6 stages.
 proc night {} {
-    global dark bar stage
+    nightBar
+    nightStage
+}
+
+proc nightBar {} {
+    global dark bar
     set n [expr {(6000 - $dark) / 50}]
     if {$n != $bar} {
         # Draws only the cells from the old end of the bar to the new.
@@ -522,6 +586,10 @@ proc night {} {
             cell 1 [expr {25 + $c}] [expr {@bar0@ + ($p > 8 ? 8 : ($p < 0 ? 0 : $p))}] $col
         }
     }
+}
+
+proc nightStage {} {
+    global dark stage
     set q [expr {min(5, $dark / 1000)}]
     if {$q != $stage} {
         set stage $q
@@ -613,14 +681,30 @@ proc readInput {} {
     if {$tst || $demo} {
         set inL 0
         set inR 1
-        set inJ [expr {$vx < 32}]
+        set inJ [expr {$vx < 38}]
         return
     }
+    # The joystick in port 2, then the rows of the keyboard: A and W in
+    # row 1, D in row 2, and the space bar in row 7.
+    poke 56320 255
     set j [peek 56320]
-    set k [peek 197]
-    set inL [expr {($j & 4) == 0 || $k == 10}]
-    set inR [expr {($j & 8) == 0 || $k == 18}]
-    set inJ [expr {($j & 17) != 17 || $k == 9 || $k == 60}]
+    poke 56320 253
+    set k [peek 56321]
+    set inL [expr {($j & 4) == 0 || ($k & 4) == 0}]
+    set inJ [expr {($j & 17) != 17 || ($k & 2) == 0}]
+    poke 56320 251
+    set inR [expr {($j & 8) == 0 || ([peek 56321] & 4) == 0}]
+    poke 56320 127
+    if {([peek 56321] & 16) == 0} { set inJ 1 }
+    poke 56320 255
+}
+
+# 1 while the fire button or the space bar is down.
+proc fire {} {
+    poke 56320 127
+    set f [expr {([peek 56321] & 16) == 0}]
+    poke 56320 255
+    return [expr {$f || ([peek 56320] & 16) == 0}]
 }
 
 # Waits for a press and a release of fire or Space.
@@ -628,20 +712,19 @@ proc waitFire {} {
     global tst demo
     if {$tst} { return }
     if {$demo} {
-        set t [expr {[peek 162] + 120}]
-        while {[peek 162] != ($t & 255)} {}
+        waitFrames 100
         return
     }
-    while {([peek 56320] & 16) != 0 && [peek 197] != 60} {}
-    while {([peek 56320] & 16) == 0 || [peek 197] == 60} {}
+    while {![fire]} {}
+    while {[fire]} {}
 }
 
-# Waits for the next tick of the clock of the KERNAL.
+# Waits for the next frame: line 250 of the raster sets the byte at $02.
 proc waitFrame {} {
-    global tst clock
+    global tst
     if {$tst} { return }
-    while {[peek 162] == $clock} {}
-    set clock [peek 162]
+    while {[peek 2] == 0} {}
+    poke 2 0
 }
 
 # ---- The physics: one frame, as step of core/play.tcl ----
@@ -674,24 +757,31 @@ proc step {} {
     global blkS blkE flrS flrE crmS crmE crmK crumb
     global boatS boatE bph bstep boatX boff nboat
     global sprS sprE lampS lampE lit lampsLit lampsAll score tst onF lampI
-    global acc c f feet fn i k ofeet t x0 x1 y
+    global acc c f feet fn i k ofeet t x0 x1 y glowK glowC glowR glowP fifth hudDirty
     incr frames
+    # The night: 6000 frames of the main game at 60 frames a second, so
+    # 6 steps in each 5 frames of the C64 at 50.
     incr dark
+    incr fifth
+    if {$fifth == 5} {
+        set fifth 0
+        incr dark
+    }
     if {$dark >= 6000} { return 2 }
     # The jump key: a press fills the buffer, a release cuts the jump.
-    if {$inJ && !$jumpHeld} { set buffer 7 }
-    if {!$inJ && $jumpHeld && $vy < -43} { set vy [expr {$vy * 9 / 20}] }
+    if {$inJ && !$jumpHeld} { set buffer 6 }
+    if {!$inJ && $jumpHeld && $vy < -52} { set vy [expr {$vy * 9 / 20}] }
     set jumpHeld $inJ
     # Run: speed up on a press, slow down on a release, less in the air.
     if {$inR != $inL} {
-        set acc [expr {$ground ? 10 : 6}]
+        set acc [expr {$ground ? 14 : 9}]
         if {$inR} {
-            set vx [expr {min(58, $vx + $acc)}]
+            set vx [expr {min(70, $vx + $acc)}]
         } else {
-            set vx [expr {max(-58, $vx - $acc)}]
+            set vx [expr {max(-70, $vx - $acc)}]
         }
     } else {
-        set f [expr {$ground ? 9 : 3}]
+        set f [expr {$ground ? 13 : 4}]
         if {$vx > $f} {
             set vx [expr {$vx - $f}]
         } elseif {$vx < -$f} {
@@ -701,16 +791,16 @@ proc step {} {
         }
     }
     if {$buffer > 0} { incr buffer -1 }
-    if {$ground} { set coyote 6 } elseif {$coyote > 0} { incr coyote -1 }
+    if {$ground} { set coyote 5 } elseif {$coyote > 0} { incr coyote -1 }
     if {$buffer > 0 && $coyote > 0} {
-        set vy -134
+        set vy -161
         set buffer 0
         set coyote 0
         set ground 0
         set ride -1
         sfxJump
     }
-    set vy [expr {min(128, $vy + ($vy < 0 && $jumpHeld ? 6 : 9))}]
+    set vy [expr {min(154, $vy + ($vy < 0 && $jumpHeld ? 9 : 13))}]
     # The boats swing; a hero on a boat moves with it.
     set k 0
     for {set i $boatS} {$i < $boatE} {incr i 10} {
@@ -787,8 +877,8 @@ proc step {} {
         if {$crumb($k) > 0} {
             set t [expr {$crumb($k) + 1}]
             set crumb($k) $t
-            if {$t == 40} { drawLedge [peekw [expr {@Lcrm@ + $i}]] [peekw [expr {@Lcrm@ + $i + 2}]] [peekw [expr {@Lcrm@ + $i + 4}]] 32 1 }
-            if {$t > 220} {
+            if {$t == 33} { drawLedge [peekw [expr {@Lcrm@ + $i}]] [peekw [expr {@Lcrm@ + $i + 2}]] [peekw [expr {@Lcrm@ + $i + 4}]] 32 1 }
+            if {$t > 183} {
                 set crumb($k) 0
                 drawLedge [peekw [expr {@Lcrm@ + $i}]] [peekw [expr {@Lcrm@ + $i + 2}]] [peekw [expr {@Lcrm@ + $i + 4}]] @board@ 10
             }
@@ -799,7 +889,7 @@ proc step {} {
     if {$ground} {
         for {set i $sprS} {$i < $sprE} {incr i 4} {
             if {abs($hx - [peekw [expr {@Lspr@ + $i}]]) < 213 && abs($hy + 149 - [peekw [expr {@Lspr@ + $i + 2}]]) < 64} {
-                set vy -205
+                set vy -246
                 set ground 0
                 sfxJump
             }
@@ -818,8 +908,12 @@ proc step {} {
             incr score 10
             set dark [expr {max(0, $dark - 1320)}]
             drawLamp $k
-            showLamps
-            showScore
+            set hudDirty 1
+            set glowK $k
+            set glowC [colOf [peekw [expr {@Llamp@ + $i}]]]
+            set glowR [expr {[rowOf [peekw [expr {@Llamp@ + $i + 2}]]] - 3}]
+            set glowP @pool@
+            set glowH 0
             sfxLight
             if {$tst} { puts "lamp $lampsLit of $lampsAll" }
             if {$lampsLit == $lampsAll} {
@@ -906,6 +1000,14 @@ proc show {} {
 
 # The water moves: every 8 frames, the tiles of the water and the deep
 # water swap their two frames.
+# The light of a lamp on the hero: the cloak is cyan on a cell of
+# yellow light under the feet, else light blue.
+proc rim {} {
+    global hx hy rowAt c
+    set c [peek [expr {-10240 + [lindex $rowAt [rowOf [expr {$hy + 160}]]] + [colOf $hx]}]]
+    poke 53287 [expr {($c & 7) == 7 ? 3 : 14}]
+}
+
 proc waves {} {
     global frames
     set o [expr {$frames & 8 ? 16 : 0}]
@@ -917,6 +1019,7 @@ proc waves {} {
 
 # Plays level n: 1 when its gate is reached, 0 when the night falls.
 proc play {n} {
+    global glowK glowC glowR glowP glowH hudDirty
     global level first last scene spawnS hx hy vx vy ground dark frames
     global lampsLit lampsAll lit msgT lvlAt lampAt tst tframe stage startDark
     set level $n
@@ -941,8 +1044,36 @@ proc play {n} {
         readInput
         set r [step]
         show
-        if {($frames & 15) == 0} { night }
-        if {($frames & 7) == 0} { waves }
+        # The work that is not in each frame goes in its own frame: the
+        # light of a lamp in the even frames, 3 cells in each; the
+        # stage of the night, the bar, the waves, and the light on the
+        # hero in the odd frames, one in each.
+        set t [expr {$frames & 15}]
+        if {($t & 1) == 0} {
+            if {$glowK >= 0} {
+                # 3 cells in each even frame: 4 frames for a row.
+                lightRow $glowC $glowR $glowP [expr {3 * $glowH - 5}] [expr {min(5, 3 * $glowH - 3)}]
+                incr glowH
+                if {$glowH == 4} {
+                    incr glowR
+                    incr glowP 11
+                    set glowH 0
+                }
+                if {$glowP >= @pool@ + 110} { set glowK -1 }
+            }
+        } elseif {$t == 1} {
+            nightStage
+        } elseif {$t == 9} {
+            nightBar
+        } elseif {$t == 13 && $hudDirty} {
+            set hudDirty 0
+            showLamps
+            showScore
+        } elseif {($t & 7) == 3} {
+            waves
+        } elseif {($t & 7) == 5} {
+            rim
+        }
         soundTick
         if {$msgT > 0} {
             incr msgT -1
@@ -1024,11 +1155,11 @@ proc title {} {
         poke @scrollv@ [expr {16 | $fine}]
         if {$demo} {
             if {$t > 120} { break }
-        } elseif {([peek 56320] & 16) == 0 || [peek 197] == 60} {
+        } elseif {[fire]} {
             break
         }
     }
-    while {([peek 56320] & 16) == 0 || [peek 197] == 60} {}
+    while {[fire]} {}
     poke @scrollv@ 16
     fadeOut
 }

@@ -120,7 +120,7 @@ proc hiBytes {rows} {
 # Each solid tile, from cobble to water, has a code from the first code
 # of the solid tiles on, so a lamp post stops at the first of them.
 set tiles {
-    dither  {a.a. .a.a a.a. .a.a .a.. ...a .... ....}
+    dither  {c.c. .c.c c.c. .c.c .c.. ...c .... ....}
     star1   {.... .... ..c. .... .... .... .... ....}
     star2   {.... .c.. .... .... .... .... ..c. ....}
     post    {.b.. .b.. .b.. .b.. .b.. .b.. .b.. .b..}
@@ -128,15 +128,15 @@ set tiles {
     spring  {cccc .bb. cccc .bb. cccc .bb. bbbb ....}
     gate    {b.c. b.c. b.c. b.c. b.c. b.c. b.c. b.c.}
     gatetop {bbbb b.c. b.c. b.c. b.c. b.c. b.c. b.c.}
-    cobble  {cccc cbcc bbbb ccbc cbcc bbbb cccb bbbb}
-    brick   {cccb cccb bbbb cbcc cbcc bbbb cccb cccb}
-    brick2  {cbcc cbcc bbbb cccb cccb bbbb cbcc cbcc}
-    ledge   {cccc cccc bbbb .b.b .... .... .... ....}
-    board   {cccc cbcc bbbb .... .... .... .... ....}
-    water   {.... a..a .aa. cccc cccc cccc cccc cccc}
-    water2  {.... .a.a a.a. cccc cccc cccc cccc cccc}
-    deep    {cccc ccac cccc acc. cccc cccc ccca cccc}
-    deep2   {cccc acc. cccc cccc ccac cccc cccc ccca}
+    cobble  {cccc caac aaab abbb ccac aaab baab bbbb}
+    brick   {cccb aaab aaab bbbb cbcc abaa abaa bbbb}
+    brick2  {cbcc abaa abaa bbbb cccb aaab aaab bbbb}
+    ledge   {cccc caaa aaab bbbb .bb. .b.. .... ....}
+    board   {cccc aaca aaaa bbbb .... .... .... ....}
+    water   {aaaa .a.a c... ..c. .... .b.. .... b...}
+    water2  {aaaa a.a. ..c. c... .... ...b .... ..b.}
+    deep    {.... ..c. .... b... .... .... ...b ....}
+    deep2   {.... c... .... ..b. .... ...b .... ....}
 }
 # The second frame of each animated tile: water and deep swap with
 # water2 and deep2 every 8 frames.
@@ -150,7 +150,7 @@ proc barBytes {n} {
 
 # ---- The backdrop ----
 
-# The far hills: a line of round hills in blue, with a period of 32
+# The far hills: a line of round hills in dark grey, with a period of 32
 # columns, rows 12 to 16 of the screen. The near town: black roofs with
 # gold windows, a period of 48 columns, rows 17 to 21. Each layer is a
 # picture of wide pixels that build.tcl cuts into tiles.
@@ -166,7 +166,7 @@ proc farPicture {} {
     for {set y 0} {$y < 40} {incr y} {
         set r ""
         for {set x 0} {$x < 128} {incr x} {
-            append r [expr {40 - $y <= [hillHeight $x] ? "c" : "."}]
+            append r [expr {40 - $y <= [hillHeight $x] ? "a" : "."}]
         }
         lappend rows $r
     }
@@ -191,7 +191,8 @@ proc nearPicture {} {
             # The roof: a slope from the peak at the middle.
             set ry [expr {int($peak + abs($x + 0.5 - $mid) * 2.0 * ($top - $peak) / $w)}]
             for {set y [expr {max(0, $ry)}]} {$y < 40} {incr y} {
-                set row($y) [string replace $row($y) $x $x b]
+                # The top of the roof catches the glow of the sky.
+                set row($y) [string replace $row($y) $x $x [expr {$y == max(0, $ry) ? "a" : "b"}]]
             }
         }
         # Two windows with a gold light, 2 by 4 wide pixels.
@@ -273,20 +274,18 @@ set flames [lmap f $flameShapes {
     concat [lrepeat [expr {21 - [llength $f]}] ............] $f
 }]
 
-# The light of a lamp: a disc of dots, yellow in the middle and light red
-# at the edge, fewer dots at the edge. The sprite is twice as wide and
-# twice as high on the screen.
+# The light of a lamp: a disc, yellow in the middle and light red at the
+# edge. The sprite is twice as wide and twice as high on the screen, and
+# behind the roofs and the stone.
 proc haloArt {} {
     set rows {}
     for {set y 0} {$y < 21} {incr y} {
         set r ""
         for {set x 0} {$x < 12} {incr x} {
             set d [expr {hypot(($x - 5.5) * 2, ($y - 10) * 1.0) / 11.0}]
-            if {$d < 0.4 && ($x + $y) % 2 == 0} {
+            if {$d < 0.45} {
                 append r o
-            } elseif {$d < 0.7 && ($x + $y) % 2 == 0 && $y % 2 == 0} {
-                append r s
-            } elseif {$d < 0.95 && $x % 2 == 0 && $y % 4 == 0} {
+            } elseif {$d < 0.95} {
                 append r s
             } else {
                 append r .

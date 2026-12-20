@@ -146,7 +146,6 @@ proc layer {codes width first color} {
     foreach row $codes {
         for {set x 0} {$x < $width} {incr x} {
             set code [lindex $row [expr {$x % $period}]]
-            if {$code == 32 && $r % 2 == 0 && $r >= 4 && $r < 22} { set code $C(dither) }
             lappend ch $code
         }
         incr r
@@ -188,33 +187,51 @@ proc sky {} {
 }
 
 # The colors of the bands for each of 6 stages of the night: the HUD,
-# then 10 bands of 2 rows from row 2, then the band of the ground at
-# row 22. The last byte of a stage is the color of the stars.
+# then 10 bands of 2 rows from row 2, then the band of the water at
+# row 23. The last byte of a stage is the color of the stars. The sky
+# goes from the dark at the top to the glow of the town at the bottom.
+# Bands 0 to 3 have colors 0 to 7: the dither of the next band is in
+# the color of the cell, and a multicolor cell has only these colors.
 set stageColors {
-    {6 6 6 4 4 4 4 10 10 10 0 6}
-    {6 6 6 6 4 4 4 4 10 10 0 6}
-    {0 6 6 6 6 4 4 4 4 10 0 4}
-    {0 0 6 6 6 6 4 4 4 4 0 4}
-    {0 0 0 6 6 6 6 6 4 4 0 1}
-    {0 0 0 0 6 6 6 6 6 6 0 1}
+    {6 6 4 4 4 4 10 10 8 8 6 6}
+    {6 6 6 4 4 4 4 10 10 8 6 6}
+    {0 6 6 6 4 4 4 4 10 10 6 4}
+    {0 0 6 6 6 6 4 4 4 10 6 4}
+    {0 0 0 6 6 6 6 4 4 4 6 1}
+    {0 0 0 0 6 6 6 6 4 4 6 1}
 }
 # The color one step darker, for the fades: the index is the color.
 set darker {0 15 9 14 6 4 0 15 9 0 2 0 11 5 6 12}
 
 # The raster table of the street: {line register value} for each write.
-# The HUD is black, each band sets the sky ($D021) and the color of its
-# dither ($D022, the band above), and the band of the ground sets the
-# color of the light on the water.
+# The HUD is black. Each band sets the sky ($D021), and the last band
+# the blue of the water in rows 23 and 24. Line 250 sets the byte at
+# $02: the start of a frame for the game. $D022 is the shadow
+# of the stone and $D023 its edge, the same on each row, so a tile has
+# 3 tones and the sky: the light (the color of the cell), the shadow,
+# and the edge.
 proc gameTable {} {
     global stageColors
     set c [lindex $stageColors 0]
-    set out [list 30 0x21 0xd0 0 30 0x22 0xd0 0 30 0x23 0xd0 0]
+    set out [list 30 0x21 0xd0 0 30 0x22 0xd0 11 30 0x23 0xd0 0]
     for {set k 0} {$k < 10} {incr k} {
-        set line [expr {51 + 8 * (2 + 2 * $k)}]
-        lappend out $line 0x21 0xd0 [lindex $c $k]
-        lappend out $line 0x22 0xd0 [lindex $c [expr {max(0, $k - 1)}]]
+        lappend out [expr {51 + 8 * (2 + 2 * $k)}] 0x21 0xd0 [lindex $c $k]
     }
-    lappend out 227 0x21 0xd0 [lindex $c 10] 227 0x22 0xd0 14 0
+    lappend out 235 0x21 0xd0 [lindex $c 10] 250 2 0 1 0
+    return $out
+}
+
+# The light of a lamp on the stone, for 10 rows from 3 rows above the
+# lamp and 11 columns: yellow (7) near the lamp, red (2) further out,
+# and 0 for no light. The light falls more down than up.
+proc poolTable {} {
+    set out {}
+    for {set dy -3} {$dy < 7} {incr dy} {
+        for {set dx -5} {$dx <= 5} {incr dx} {
+            set d [expr {hypot($dx, $dy < 0 ? 1.5 * $dy : 0.8 * $dy)}]
+            lappend out [expr {$d <= 3.3 ? 7 : ($d <= 5.2 ? 2 : 0)}]
+        }
+    }
     return $out
 }
 
@@ -226,7 +243,7 @@ proc titleTable {} {
     }
     lappend out 227 0x21 0xd0 0 227 0x22 0xd0 14
     # Row 23: 38 columns and the fine scroll, then 40 columns again.
-    lappend out 234 0x16 0xd0 16 243 0x16 0xd0 24 0
+    lappend out 234 0x16 0xd0 16 243 0x16 0xd0 24 250 2 0 1 0
     return $out
 }
 
@@ -293,7 +310,7 @@ proc graphics {} {
     foreach w $boatWidths { lappend hulls {*}[lrange [hullBytes $w] 0 11] }
     set tables [list {*}$levelTables far $far near $near logo $logoBytes waves $water hulls $hulls \
         stages [concat {*}$stageColors] fade $darker stars $stars scroll [screenCodes $scrollText] \
-        gametbl [gameTable] titletbl [titleTable]]
+        gametbl [gameTable] titletbl [titleTable] pool [poolTable]]
     # The tables end at $C000.
     set total 0
     foreach {name bytes} $tables { incr total [llength $bytes] }
@@ -313,7 +330,7 @@ proc graphics {} {
     }
     foreach name [array names addr] { lappend map @$name@ [signed $addr($name)] }
     # The value of the fine scroll of row 23 in the table of the title.
-    lappend map @scrollv@ [signed [expr {$addr(titletbl) + [llength [titleTable]] - 6}]]
+    lappend map @scrollv@ [signed [expr {$addr(titletbl) + [llength [titleTable]] - 10}]]
     lappend map @nstars@ [expr {[llength $stars] / 3}] @farW@ $farW @nearW@ $nearW
     return [list $out $map]
 }
