@@ -75,6 +75,31 @@ set sfxT 0
 set chimeT 0
 set clock 0
 set msb 0
+set face 16
+# The temporaries of step, show, and readInput: globals are faster than
+# locals on the 6502.
+set acc 0
+set c 0
+set f 0
+set feet 0
+set fn 0
+set i 0
+set k 0
+set ofeet 0
+set t 0
+set x0 0
+set x1 0
+set y 0
+set m 0
+set x 0
+set j 0
+set flick 0
+set by0 0
+set onF 0
+set lampI 0
+set by1 0
+set glowOn 0
+set glowMsb 0
 
 ztcl::board::array lit 64
 ztcl::board::array crumb 32
@@ -89,12 +114,16 @@ ztcl::board::array sin64 64
 
 # The colors of the night: the sky and the border for each quarter of
 # the dark. A blue sky with an orange edge at dusk, black at night.
-set skyCol {6 6 11 0}
-set edgeCol {8 2 11 0}
 # The address of the start of each row of the screen, from 0.
 set rowAt {0 40 80 120 160 200 240 280 320 360 400 440 480 520 560 600 640 680 720 760 800 840 880 920 960}
 
 # ---- The screen ----
+#
+# The VIC-II reads bank 3: the screen at $C000 (the int -16384), the
+# sprites at $C400, and the character set at $C800. The color RAM at
+# $D800 is the int -10240. The raster table at @gametbl@ sets the colors
+# of the bands. build.tcl puts the code of each tile and the address of
+# each table in place of a name between two @ marks.
 
 # The KERNAL prints at a row and a column: the row, the column, the
 # pointer to the line, and the length of the line.
@@ -102,35 +131,33 @@ proc at {row col color} {
     global rowAt
     poke 214 $row
     poke 211 $col
-    set p [expr {1024 + [lindex $rowAt $row]}]
+    set p [expr {-16384 + [lindex $rowAt $row]}]
     poke 209 [expr {$p & 255}]
-    poke 210 [expr {$p / 256}]
+    poke 210 [expr {$p >> 8}]
     poke 213 39
     poke 646 $color
 }
 
-# Puts the character ch with a color at a row and a column. The color
-# RAM at $D800 is the int -10240.
+# Puts the character ch with a color at a row and a column.
 proc cell {row col ch color} {
     global rowAt
     set i [expr {[lindex $rowAt $row] + $col}]
-    poke [expr {1024 + $i}] $ch
+    poke [expr {-16384 + $i}] $ch
     poke [expr {-10240 + $i}] $color
 }
 
 proc cellAt {row col} {
     global rowAt
-    return [peek [expr {1024 + [lindex $rowAt $row] + $col}]]
+    return [peek [expr {-16384 + [lindex $rowAt $row] + $col}]]
 }
 
 # Clears the rows from r0 to r1.
 proc clearRows {r0 r1} {
     global rowAt
-    set e [expr {[lindex $rowAt $r1] + 1064}]
-    for {set i [expr {[lindex $rowAt $r0] + 1024}]} {$i < $e} {incr i} {
-        poke $i 32
-        poke [expr {$i - 11264}] 1
-    }
+    set o [lindex $rowAt $r0]
+    set n [expr {[lindex $rowAt $r1] + 40 - $o}]
+    fill [expr {-16384 + $o}] $n 32
+    fill [expr {-10240 + $o}] $n 1
 }
 
 # A position of the street to a column or a row of the screen. The
@@ -140,75 +167,185 @@ proc colOf {x} { return [expr {min(39, ($x / 32 + 4) / 8)}] }
 proc colEnd {x} { return [expr {min(40, ($x / 32 + 7) / 8)}] }
 proc rowOf {y} { return [expr {min(24, ($y / 32 + 48) / 8)}] }
 
-# The sprites: the hero in block 13 ($0340) and the flame in block 14
-# ($0380), in the buffer of the tape. The boats use block 15 ($03C0) and
-# block 11 ($02C0), a free part of page 2.
-proc spritesOn {} {
-    global sprHero sprFlame
-    set i 832
-    foreach b $sprHero {
-        poke $i $b
-        incr i
+# The VIC-II: bank 3, multicolor characters, multicolor sprites, the
+# BASIC ROM off so the code reads the data under it, and the raster
+# table of the bands.
+proc video {} {
+    poke 1 54
+    poke 56576 [expr {[peek 56576] & 252}]
+    poke 53272 2
+    poke 648 192
+    poke 53270 216
+    poke 53280 0
+    poke 53283 0
+    poke 53276 255
+    poke 53275 240
+    poke 53271 240
+    for {set j 0} {$j < 4} {incr j} {
+        poke [expr {-12245 + $j}] 7
+        poke [expr {-15364 + $j}] 31
     }
-    set i 896
-    foreach b $sprFlame {
-        poke $i $b
-        incr i
-    }
-    poke 2040 13
-    poke 2041 14
-    poke 2042 15
-    poke 2043 11
-    poke 53287 14
-    poke 53288 7
-    poke 53289 9
-    poke 53290 9
-    # The boats are twice as wide.
-    poke 53277 12
-    poke 53269 3
+    poke 53285 0
+    poke 53286 10
+    poke 53287 3
+    poke 53288 8
+    poke 53289 8
+    poke 53290 8
+    poke 53277 252
+    fill -8192 128 0
+    poke -15368 16
+    poke -15367 28
+    poke -15366 128
+    poke -15365 129
+    poke 53269 0
 }
 
-# The hull of boat k in block 15 or 11: w pixels wide on the screen.
-proc hull {k w} {
-    set a [expr {$k == 0 ? 960 : 704}]
-    for {set i 0} {$i < 63} {incr i} { poke [expr {$a + $i}] 0 }
-    set n [expr {min(24, $w / 2)}]
-    for {set row 0} {$row < 3} {incr row} {
-        for {set c 0} {$c < $n} {incr c} {
-            set p [expr {$a + 3 * $row + $c / 8}]
-            poke $p [expr {[peek $p] | (128 >> ($c % 8))}]
-        }
+# Turns the screen off and on: bit 4 of $D011. Bit 7 is the high bit of
+# the line of the raster interrupt, and stays 0.
+proc blank {} { poke 53265 [expr {[peek 53265] & 111}] }
+proc unblank {} { poke 53265 [expr {([peek 53265] & 127) | 16}] }
+
+# ---- The colors of the night ----
+
+# Sets the colors of the bands of the raster table to stage q of the
+# night, dim steps darker. A band has 2 writes: the sky, then the color
+# of its dither, the sky of the band above.
+proc bands {q dim} {
+    set src [expr {@stages@ + 12 * $q}]
+    set prev 0
+    for {set k 0} {$k < 11} {incr k} {
+        set c [peek [expr {$src + $k}]]
+        for {set d 0} {$d < $dim} {incr d} { set c [peek [expr {@fade@ + $c}]] }
+        set t [expr {@gametbl@ + 12 + 8 * $k}]
+        poke [expr {$t + 3}] $c
+        if {$k < 10} { poke [expr {$t + 7}] [expr {$k == 0 ? $c : $prev}] }
+        set prev $c
     }
+}
+
+# The stars come out with the night: the color of each star.
+proc starColor {q} {
+    set c [expr {8 + [peek [expr {@stages@ + 12 * $q + 11}]]}]
+    for {set i 0} {$i < @nstars@} {incr i} {
+        set o [expr {@stars@ + 3 * $i}]
+        poke [expr {-10240 + [peek $o] + 256 * [peek [expr {$o + 1}]]}] $c
+    }
+}
+
+# A fade out: 3 steps darker, then the screen goes off.
+proc fadeOut {} {
+    global stage
+    for {set d 1} {$d < 4} {incr d} {
+        bands [max0 $stage] $d
+        waitFrames 3
+    }
+    blank
+    poke 53269 0
+}
+
+# A fade in from the dark to stage q.
+proc fadeIn {q} {
+    bands $q 3
+    unblank
+    for {set d 2} {$d >= 0} {incr d -1} {
+        waitFrames 3
+        bands $q $d
+    }
+}
+
+proc max0 {v} { return [expr {$v < 0 ? 0 : $v}] }
+
+# ---- The sprites ----
+
+# The hero is in block 16 to 27, the flame in 28 to 30, and the boats in
+# 128 and 129. The pointers of the sprites are at $C3F8, the int -15368.
+# Turns on the sprites of the hero, the flame, and the boats.
+proc hull {} {
+    global nboat glowOn
+    poke 53269 [expr {($nboat == 0 ? 3 : ($nboat == 1 ? 7 : 15)) | $glowOn}]
+}
+
+# The light of lit lamp k: sprite 4 to 7, a disc of dots twice as wide
+# and twice as high, behind the roofs and the stone. Each lamp of the
+# street has its own sprite.
+proc halo {k} {
+    global lampS glowOn glowMsb
+    set j [expr {$k - $lampS / 4}]
+    if {$j > 3} { return }
+    set x [expr {8 * [colOf [peekw [expr {@Llamp@ + 4 * $k}]]] + 4}]
+    set y [expr {8 * [rowOf [peekw [expr {@Llamp@ + 4 * $k + 2}]]] + 33}]
+    set bit [expr {16 << $j}]
+    poke [expr {-12280 + 2 * $j}] [expr {$x & 255}]
+    poke [expr {-12279 + 2 * $j}] $y
+    if {$x > 255} { set glowMsb [expr {$glowMsb | $bit}] }
+    set glowOn [expr {$glowOn | $bit}]
+    hull
 }
 
 # ---- The drawing of a street ----
 
+# The backdrop: the sky, the far hills, and the near roofs, with the
+# hills and the roofs at their own offset for each street, so they move
+# slower than the street from one street to the next.
+proc backdrop {s} {
+    fill -16304 400 32
+    for {set r 4} {$r < 12} {incr r 2} { fill [expr {-16384 + 40 * $r}] 40 @dither@ }
+    for {set i 0} {$i < @nstars@} {incr i} {
+        set o [expr {@stars@ + 3 * $i}]
+        poke [expr {-16384 + [peek $o] + 256 * [peek [expr {$o + 1}]]}] [peek [expr {$o + 2}]]
+    }
+    fill -10160 400 14
+    set fo [expr {(8 * $s) & 31}]
+    set no [expr {(20 * $s) % 48}]
+    for {set r 0} {$r < 5} {incr r} {
+        set d [expr {480 + 40 * $r}]
+        set f [expr {@far@ + @farW@ * $r + $fo}]
+        copy [expr {-16384 + $d}] $f 40
+        copy [expr {-16184 + $d}] [expr {@near@ + @nearW@ * $r + $no}] 40
+    }
+    fill -9760 200 14
+    fill -9560 200 15
+    clearRows 22 24
+}
+
+# The near roofs at a cell of rows 17 to 21, after the gate opens.
+proc roofCell {s row col} {
+    cell $row $col [peek [expr {@near@ + @nearW@ * ($row - 17) + (20 * $s) % 48 + $col}]] 15
+}
+
+# A block: cobbles on top, then rows of bricks.
 proc drawBlocks {} {
-    global blk blkS blkE
-    for {set i $blkS} {$i < $blkE} {incr i 3} {
-        set c0 [colOf [lindex $blk $i]]
-        set c1 [colEnd [lindex $blk [expr {$i + 2}]]]
-        set r0 [rowOf [lindex $blk [expr {$i + 1}]]]
+    global blkS blkE rowAt
+    for {set i $blkS} {$i < $blkE} {incr i 6} {
+        set c0 [colOf [peekw [expr {@Lblk@ + $i}]]]
+        set n [expr {[colEnd [peekw [expr {@Lblk@ + $i + 4}]]] - $c0}]
+        set r0 [rowOf [peekw [expr {@Lblk@ + $i + 2}]]]
         for {set r $r0} {$r < 25} {incr r} {
-            for {set c $c0} {$c < $c1} {incr c} {
-                cell $r $c 160 [expr {$r == $r0 ? 15 : 9}]
+            set o [expr {[lindex $rowAt $r] + $c0}]
+            if {$r == $r0} {
+                fill [expr {-16384 + $o}] $n @cobble@
+                fill [expr {-10240 + $o}] $n 12
+            } else {
+                fill [expr {-16384 + $o}] $n [expr {$r & 1 ? @brick@ : @brick2@}]
+                fill [expr {-10240 + $o}] $n 14
             }
         }
     }
 }
 
 proc drawWater {s} {
-    global wat watAt
-    for {set i [lindex $watAt $s]} {$i < [lindex $watAt [expr {$s + 1}]]} {incr i 2} {
-        set c0 [colOf [lindex $wat $i]]
-        set c1 [colEnd [lindex $wat [expr {$i + 1}]]]
-        for {set r 23} {$r < 25} {incr r} {
-            for {set c $c0} {$c < $c1} {incr c} { cell $r $c 102 14 }
-        }
+    global watAt
+    for {set i [lindex $watAt $s]} {$i < [lindex $watAt [expr {$s + 1}]]} {incr i 4} {
+        set c0 [colOf [peekw [expr {@Lwat@ + $i}]]]
+        set n [expr {[colEnd [peekw [expr {@Lwat@ + $i + 2}]]] - $c0}]
+        fill [expr {-15464 + $c0}] $n @water@
+        fill [expr {-9320 + $c0}] $n 14
+        fill [expr {-15424 + $c0}] $n @deep@
+        fill [expr {-9280 + $c0}] $n 14
     }
 }
 
-# A ledge, or a board when color is 8: a line at the top of a row.
+# A ledge or a board: one row of a tile; ch 32 clears it.
 proc drawLedge {x0 y x1 ch color} {
     set r [rowOf $y]
     set e [colEnd $x1]
@@ -216,60 +353,73 @@ proc drawLedge {x0 y x1 ch color} {
 }
 
 proc drawLedges {s} {
-    global led ledAt crm crmS crmE crmK crumb
-    for {set i [lindex $ledAt $s]} {$i < [lindex $ledAt [expr {$s + 1}]]} {incr i 3} {
-        drawLedge [lindex $led $i] [lindex $led [expr {$i + 1}]] [lindex $led [expr {$i + 2}]] 99 15
+    global ledAt crmS crmE crmK crumb
+    for {set i [lindex $ledAt $s]} {$i < [lindex $ledAt [expr {$s + 1}]]} {incr i 6} {
+        drawLedge [peekw [expr {@Lled@ + $i}]] [peekw [expr {@Lled@ + $i + 2}]] [peekw [expr {@Lled@ + $i + 4}]] @ledge@ 12
     }
     set k $crmK
-    for {set i $crmS} {$i < $crmE} {incr i 3} {
+    for {set i $crmS} {$i < $crmE} {incr i 6} {
         set crumb($k) 0
-        drawLedge [lindex $crm $i] [lindex $crm [expr {$i + 1}]] [lindex $crm [expr {$i + 2}]] 99 8
+        drawLedge [peekw [expr {@Lcrm@ + $i}]] [peekw [expr {@Lcrm@ + $i + 2}]] [peekw [expr {@Lcrm@ + $i + 4}]] @board@ 10
         incr k
     }
 }
 
 proc drawSprings {} {
-    global spr sprS sprE
-    for {set i $sprS} {$i < $sprE} {incr i 2} {
-        cell [expr {[rowOf [lindex $spr [expr {$i + 1}]]] - 1}] [colOf [lindex $spr $i]] 98 5
+    global sprS sprE
+    for {set i $sprS} {$i < $sprE} {incr i 4} {
+        cell [expr {[rowOf [peekw [expr {@Lspr@ + $i + 2}]]] - 1}] [colOf [peekw [expr {@Lspr@ + $i}]]] @spring@ 13
     }
 }
 
-# A lamp: its head, and its post down to the first part under it.
+# A lamp: its head, and its post down to the first solid tile. A lit
+# lamp has a light behind it, and its light falls on the cobbles under
+# it: gold in the middle, red at the sides.
 proc drawLamp {k} {
-    global lamp lit
-    set c [colOf [lindex $lamp [expr {2 * $k}]]]
-    set r [rowOf [lindex $lamp [expr {2 * $k + 1}]]]
-    cell $r $c 160 [expr {$lit($k) ? 7 : 12}]
-    for {set y [expr {$r + 1}]} {$y < 25} {incr y} {
-        set ch [cellAt $y $c]
-        if {$ch != 32 && $ch != 93} { break }
-        cell $y $c 93 12
+    global lit
+    set c [colOf [peekw [expr {@Llamp@ + 4 * $k}]]]
+    set r [rowOf [peekw [expr {@Llamp@ + 4 * $k + 2}]]]
+    set on $lit($k)
+    cell $r $c @lamp@ [expr {$on ? 15 : 12}]
+    if {$on} { halo $k }
+    set y [expr {$r + 1}]
+    while {$y < 25 && [cellAt $y $c] < @fg@} {
+        cell $y $c @post@ 8
+        incr y
+    }
+    if {!$on} { return }
+    if {$y < 25} {
+        for {set x [expr {$c - 1}]} {$x <= $c + 1} {incr x} {
+            if {$x >= 0 && $x < 40 && [cellAt $y $x] == @cobble@} { cell $y $x @cobble@ [expr {$x == $c ? 15 : 10}] }
+        }
     }
 }
 
 proc drawLamps {} {
     global lampS lampE
-    for {set i $lampS} {$i < $lampE} {incr i 2} {
-        drawLamp [expr {$i / 2}]
+    for {set i $lampS} {$i < $lampE} {incr i 4} {
+        drawLamp [expr {$i / 4}]
     }
 }
 
-# The gate at the right of the last street, closed until each lamp is lit.
+# The gate at the right of the last street: closed until each lamp is
+# lit, then its bars go up into the top.
 proc drawGate {} {
     global scene last lampsLit lampsAll
     if {$scene != $last} { return }
-    for {set y 18} {$y < 22} {incr y} {
-        cell $y 37 [expr {$lampsLit == $lampsAll ? 32 : 102}] 8
+    set open [expr {$lampsLit == $lampsAll}]
+    for {set c 37} {$c < 39} {incr c} {
+        cell 18 $c @gatetop@ 12
+        for {set y 19} {$y < 22} {incr y} {
+            if {$open} { roofCell $scene $y $c } else { cell $y $c @gate@ 12 }
+        }
     }
 }
 
-# The first and the end index of each kind of part of street s, and the
-# swing of its boats.
 proc parts {s} {
-    global blkAt flrAt crmAt boatAt lampAt sprAt boat
+    global blkAt flrAt crmAt boatAt lampAt sprAt
     global blkS blkE flrS flrE crmS crmE crmK boatS boatE lampS lampE sprS sprE nboat
-    global bph bstep boff sin64
+    global bph bstep boff sin64 by0 by1 onF lampI
     set n [expr {$s + 1}]
     set blkS [lindex $blkAt $s]
     set blkE [lindex $blkAt $n]
@@ -277,51 +427,61 @@ proc parts {s} {
     set flrE [lindex $flrAt $n]
     set crmS [lindex $crmAt $s]
     set crmE [lindex $crmAt $n]
-    set crmK [expr {$crmS / 3}]
+    set crmK [expr {$crmS / 6}]
     set boatS [lindex $boatAt $s]
     set boatE [lindex $boatAt $n]
     set lampS [lindex $lampAt $s]
     set lampE [lindex $lampAt $n]
     set sprS [lindex $sprAt $s]
     set sprE [lindex $sprAt $n]
+    set onF $flrS
+    set lampI $lampS
     set k 0
-    for {set i $boatS} {$i < $boatE} {incr i 5} {
+    for {set i $boatS} {$i < $boatE} {incr i 10} {
         set bph($k) 0
-        set bstep($k) [expr {16384 / [lindex $boat [expr {$i + 4}]]}]
-        set dx [expr {[lindex $boat [expr {$i + 3}]] / 8}]
+        set bstep($k) [expr {16384 / [peekw [expr {@Lboat@ + $i + 8}]]}]
+        set dx [expr {[peekw [expr {@Lboat@ + $i + 6}]] / 8}]
         for {set j 0} {$j < 64} {incr j} {
             set boff([expr {64 * $k + $j}]) [expr {$dx * $sin64($j) / 8}]
         }
-        hull $k [expr {([lindex $boat [expr {$i + 2}]] - [lindex $boat $i]) / 32}]
+        # The hull of the boat goes to block 128 + k, in the RAM under
+        # the KERNAL.
+        copy [expr {-8192 + 64 * $k}] [expr {@hulls@ + 12 * ($i / 10)}] 12
         incr k
     }
     set nboat $k
+    if {$k > 0} { set by0 [expr {[peekw [expr {@Lboat@ + $boatS + 2}]] / 32 + 94}] }
+    if {$k > 1} { set by1 [expr {[peekw [expr {@Lboat@ + $boatS + 12}]] / 32 + 94}] }
 }
 
 proc drawStreet {} {
-    global scene nboat
+    global scene nboat stage glowOn glowMsb
+    fadeOut
+    set glowOn 0
+    set glowMsb 0
     parts $scene
-    clearRows 3 24
+    backdrop $scene
     drawWater $scene
     drawBlocks
     drawLedges $scene
     drawSprings
     drawLamps
     drawGate
-    poke 53269 [expr {$nboat == 0 ? 3 : ($nboat == 1 ? 7 : 15)}]
     hud
+    hull
+    fadeIn [max0 $stage]
 }
 
 # ---- The bar at the top ----
 
 proc hud {} {
     global level scene bar stage
-    clearRows 0 2
+    clearRows 0 1
     at 0 0 1
-    puts -nonewline "Level [expr {$level + 1}] "
-    at 0 8 7
+    puts -nonewline "LEVEL [expr {$level + 1}]"
+    at 0 9 7
     levelName $level
-    at 1 0 15
+    at 1 0 3
     streetName $scene
     showScore
     showLamps
@@ -332,31 +492,41 @@ proc hud {} {
 
 proc showScore {} {
     global score
-    at 0 29 1
-    puts -nonewline "Score $score"
+    at 0 28 1
+    puts -nonewline "SCORE $score"
 }
 
 proc showLamps {} {
     global lampsLit lampsAll
-    at 1 14 7
-    puts -nonewline "Lamps $lampsLit/$lampsAll "
+    at 1 16 7
+    puts -nonewline "LAMPS $lampsLit/$lampsAll "
 }
 
-# The light that is left as a bar of 15 cells, and the colors of the sky.
+# The light that is left as a bar of 120 pixels in 15 cells, and the
+# colors of the sky in 6 stages.
 proc night {} {
-    global dark bar stage skyCol edgeCol
-    set n [expr {(6000 - $dark) / 400}]
+    global dark bar stage
+    set n [expr {(6000 - $dark) / 50}]
     if {$n != $bar} {
+        # Draws only the cells from the old end of the bar to the new.
+        set col [expr {$n < 40 ? 2 : 7}]
+        set c0 0
+        set c1 15
+        if {$bar >= 0 && ($n < 40) == ($bar < 40)} {
+            set c0 [expr {min($n, $bar) / 8}]
+            set c1 [expr {min(15, max($n, $bar) / 8 + 1)}]
+        }
         set bar $n
-        for {set c 0} {$c < 15} {incr c} {
-            cell 1 [expr {25 + $c}] [expr {$c < $n ? 160 : 46}] [expr {$c < $n ? 7 : 11}]
+        for {set c $c0} {$c < $c1} {incr c} {
+            set p [expr {$n - 8 * $c}]
+            cell 1 [expr {25 + $c}] [expr {@bar0@ + ($p > 8 ? 8 : ($p < 0 ? 0 : $p))}] $col
         }
     }
-    set q [expr {min(3, $dark / 1500)}]
+    set q [expr {min(5, $dark / 1000)}]
     if {$q != $stage} {
         set stage $q
-        poke 53281 [lindex $skyCol $q]
-        poke 53280 [lindex $edgeCol $q]
+        bands $q 0
+        starColor $q
     }
 }
 
@@ -373,7 +543,6 @@ proc say {m} {
         puts -nonewline "The water put out the flame."
     }
 }
-
 # ---- Sound ----
 
 proc sfxJump {} {
@@ -440,6 +609,7 @@ proc tune {up} {
 # input runs to the right and jumps when the hero is slow, as at a wall.
 proc readInput {} {
     global inL inR inJ tst demo vx
+    global j k
     if {$tst || $demo} {
         set inL 0
         set inR 1
@@ -501,9 +671,10 @@ proc hurt {} {
 proc step {} {
     global hx hy vx vy ground coyote buffer ride rideX spawnS
     global scene first last dark frames inL inR inJ jumpHeld
-    global blk blkS blkE flr flrS flrE crm crmS crmE crmK crumb
-    global boat boatS boatE bph bstep boatX boff nboat
-    global spr sprS sprE lamp lampS lampE lit lampsLit lampsAll score tst
+    global blkS blkE flrS flrE crmS crmE crmK crumb
+    global boatS boatE bph bstep boatX boff nboat
+    global sprS sprE lampS lampE lit lampsLit lampsAll score tst onF lampI
+    global acc c f feet fn i k ofeet t x0 x1 y
     incr frames
     incr dark
     if {$dark >= 6000} { return 2 }
@@ -542,9 +713,9 @@ proc step {} {
     set vy [expr {min(128, $vy + ($vy < 0 && $jumpHeld ? 6 : 9))}]
     # The boats swing; a hero on a boat moves with it.
     set k 0
-    for {set i $boatS} {$i < $boatE} {incr i 5} {
+    for {set i $boatS} {$i < $boatE} {incr i 10} {
         set bph($k) [expr {($bph($k) + $bstep($k)) & 16383}]
-        set boatX($k) [expr {[lindex $boat $i] + $boff([expr {64 * $k + $bph($k) / 256}])}]
+        set boatX($k) [expr {[peekw [expr {@Lboat@ + $i}]] + $boff([expr {64 * $k + $bph($k) / 256}])}]
         incr k
     }
     if {$ride >= 0} {
@@ -555,10 +726,10 @@ proc step {} {
     set hx [expr {$hx + $vx}]
     # The sides of the blocks.
     set feet [expr {$hy + 149}]
-    for {set i $blkS} {$i < $blkE} {incr i 3} {
-        if {$feet > [lindex $blk [expr {$i + 1}]] + 43} {
-            set x0 [lindex $blk $i]
-            set x1 [lindex $blk [expr {$i + 2}]]
+    for {set i $blkS} {$i < $blkE} {incr i 6} {
+        if {$feet > [peekw [expr {@Lblk@ + $i + 2}]] + 43} {
+            set x0 [peekw [expr {@Lblk@ + $i}]]
+            set x1 [peekw [expr {@Lblk@ + $i + 4}]]
             if {$hx + 107 > $x0 && $hx - 107 < $x1} {
                 set hx [expr {$vx > 0 ? $x0 - 107 : $x1 + 107}]
                 set vx 0
@@ -572,26 +743,34 @@ proc step {} {
     set feet [expr {$hy + 149}]
     set ground 0
     if {$vy >= 0} {
-        for {set i $flrS} {$i < $flrE} {incr i 4} {
-            set y [lindex $flr [expr {$i + 1}]]
+        # The test starts at the floor of the last frame, so a walk on
+        # a floor needs one test.
+        set i $onF
+        set fn [expr {($flrE - $flrS) / 8}]
+        while {$fn > 0} {
+            set y [peekw [expr {@Lflr@ + $i + 2}]]
             if {$ofeet <= $y + 21 && $feet >= $y} {
-                set c [lindex $flr [expr {$i + 3}]]
-                if {$hx + 85 > [lindex $flr $i] && $hx - 85 < [lindex $flr [expr {$i + 2}]] && ($c < 0 || $crumb($c) < 40)} {
+                set c [peekw [expr {@Lflr@ + $i + 6}]]
+                if {$hx + 85 > [peekw [expr {@Lflr@ + $i}]] && $hx - 85 < [peekw [expr {@Lflr@ + $i + 4}]] && ($c < 0 || $crumb($c) < 40)} {
                     set hy [expr {$y - 149}]
                     set vy 0
                     set ground 1
                     set ride -1
+                    set onF $i
                     if {$c >= 0 && $crumb($c) == 0} { set crumb($c) 1 }
                     break
                 }
             }
+            incr i 8
+            if {$i >= $flrE} { set i $flrS }
+            incr fn -1
         }
         set k 0
-        for {set i $boatS} {$i < $boatE && !$ground} {incr i 5} {
-            set y [lindex $boat [expr {$i + 1}]]
+        for {set i $boatS} {$i < $boatE && !$ground} {incr i 10} {
+            set y [peekw [expr {@Lboat@ + $i + 2}]]
             if {$ofeet <= $y + 21 && $feet >= $y} {
                 set x0 $boatX($k)
-                if {$hx + 85 > $x0 && $hx - 85 < $x0 + [lindex $boat [expr {$i + 2}]] - [lindex $boat $i]} {
+                if {$hx + 85 > $x0 && $hx - 85 < $x0 + [peekw [expr {@Lboat@ + $i + 4}]] - [peekw [expr {@Lboat@ + $i}]]} {
                     set hy [expr {$y - 149}]
                     set vy 0
                     set ground 1
@@ -604,32 +783,36 @@ proc step {} {
     }
     # The boards break 40 frames after a step, and come back after 220.
     set k $crmK
-    for {set i $crmS} {$i < $crmE} {incr i 3} {
+    for {set i $crmS} {$i < $crmE} {incr i 6} {
         if {$crumb($k) > 0} {
             set t [expr {$crumb($k) + 1}]
             set crumb($k) $t
-            if {$t == 40} { drawLedge [lindex $crm $i] [lindex $crm [expr {$i + 1}]] [lindex $crm [expr {$i + 2}]] 32 1 }
+            if {$t == 40} { drawLedge [peekw [expr {@Lcrm@ + $i}]] [peekw [expr {@Lcrm@ + $i + 2}]] [peekw [expr {@Lcrm@ + $i + 4}]] 32 1 }
             if {$t > 220} {
                 set crumb($k) 0
-                drawLedge [lindex $crm $i] [lindex $crm [expr {$i + 1}]] [lindex $crm [expr {$i + 2}]] 99 8
+                drawLedge [peekw [expr {@Lcrm@ + $i}]] [peekw [expr {@Lcrm@ + $i + 2}]] [peekw [expr {@Lcrm@ + $i + 4}]] @board@ 10
             }
         }
         incr k
     }
     # A spring sends you high.
     if {$ground} {
-        for {set i $sprS} {$i < $sprE} {incr i 2} {
-            if {abs($hx - [lindex $spr $i]) < 213 && abs($hy + 149 - [lindex $spr [expr {$i + 1}]]) < 64} {
+        for {set i $sprS} {$i < $sprE} {incr i 4} {
+            if {abs($hx - [peekw [expr {@Lspr@ + $i}]]) < 213 && abs($hy + 149 - [peekw [expr {@Lspr@ + $i + 2}]]) < 64} {
                 set vy -205
                 set ground 0
                 sfxJump
             }
         }
     }
-    # The lamps.
-    for {set i $lampS} {$i < $lampE} {incr i 2} {
-        set k [expr {$i / 2}]
-        if {!$lit($k) && abs($hx - [lindex $lamp $i]) < 235 && abs($hy - 85 - [lindex $lamp [expr {$i + 1}]]) < 469} {
+    # The lamps: one lamp of the street in each frame. The hero is near
+    # a lamp for more frames than the street has lamps.
+    if {$lampE > $lampS} {
+        incr lampI 4
+        if {$lampI >= $lampE} { set lampI $lampS }
+        set i $lampI
+        set k [expr {$i / 4}]
+        if {!$lit($k) && abs($hx - [peekw [expr {@Llamp@ + $i}]]) < 235 && abs($hy - 85 - [peekw [expr {@Llamp@ + $i + 2}]]) < 469} {
             set lit($k) 1
             incr lampsLit
             incr score 10
@@ -672,31 +855,62 @@ proc step {} {
     return 0
 }
 
-# Moves the sprites to the hero and the boats. The x of a sprite has 9
-# bits: the high bits go to $D010.
+# Moves the sprites to the hero, the flame, and the boats, and picks
+# the frames. The x of a sprite has 9 bits: the high bits go to $D010.
+# The hero has 6 frames for each side, from block 16 to the right and
+# from block 22 to the left: idle, 4 of a walk, and a jump. The flame
+# goes to the next of its 3 frames every 4 frames.
 proc show {} {
-    global hx hy boatX boat boatS nboat frames
+    global hx hy vx boatX nboat frames face ground glowMsb by0 by1 flick
+    global f m x y
     set x [expr {$hx / 32 + 12}]
     set y [expr {($hy + 149) / 32 + 74}]
-    poke 53248 [expr {$x & 255}]
+    set f 0
+    if {$vx > 8} {
+        set face 16
+        if {$ground} { set f [expr {1 + (($frames >> 2) & 3)}] }
+    } elseif {$vx < -8} {
+        set face 22
+        if {$ground} { set f [expr {1 + (($frames >> 2) & 3)}] }
+    }
+    if {!$ground} { set f 5 }
+    poke -15368 [expr {$face + $f}]
+    if {($frames & 3) == 0} {
+        incr flick
+        if {$flick > 2} { set flick 0 }
+        poke -15367 [expr {28 + $flick}]
+        # The flame goes to gold in one frame of three.
+        poke 53288 [expr {$flick == 1 ? 7 : 8}]
+    }
+    poke 53248 $x
     poke 53249 $y
-    poke 53250 [expr {$x & 255}]
-    poke 53251 $y
-    set m [expr {$x > 255 ? 3 : 0}]
+    poke 53251 [expr {$y - 18}]
+    set m [expr {$glowMsb | ($x >> 8)}]
+    if {$face == 16} { incr x 6 } else { incr x -4 }
+    poke 53250 $x
+    set m [expr {$m | (($x >> 7) & 2)}]
     if {$nboat > 0} {
         set x [expr {$boatX(0) / 32 + 24}]
-        poke 53252 [expr {$x & 255}]
-        poke 53253 [expr {[lindex $boat [expr {$boatS + 1}]] / 32 + 94}]
-        if {$x > 255} { set m [expr {$m | 4}] }
-    }
-    if {$nboat > 1} {
-        set x [expr {$boatX(1) / 32 + 24}]
-        poke 53254 [expr {$x & 255}]
-        poke 53255 [expr {[lindex $boat [expr {$boatS + 6}]] / 32 + 94}]
-        if {$x > 255} { set m [expr {$m | 8}] }
+        poke 53252 $x
+        poke 53253 $by0
+        set m [expr {$m | (($x >> 6) & 4)}]
+        if {$nboat > 1} {
+            set x [expr {$boatX(1) / 32 + 24}]
+            poke 53254 $x
+            poke 53255 $by1
+            set m [expr {$m | (($x >> 5) & 8)}]
+        }
     }
     poke 53264 $m
-    poke 53288 [expr {$frames & 4 ? 8 : 7}]
+}
+
+# The water moves: every 8 frames, the tiles of the water and the deep
+# water swap their two frames.
+proc waves {} {
+    global frames
+    set o [expr {$frames & 8 ? 16 : 0}]
+    copy [expr {-14336 + 8 * @water@}] [expr {@waves@ + $o}] 8
+    copy [expr {-14336 + 8 * @deep@}] [expr {@waves@ + $o + 8}] 8
 }
 
 # ---- A level ----
@@ -704,20 +918,23 @@ proc show {} {
 # Plays level n: 1 when its gate is reached, 0 when the night falls.
 proc play {n} {
     global level first last scene spawnS hx hy vx vy ground dark frames
-    global lampsLit lampsAll lit msgT lvlAt lampAt tst tframe
+    global lampsLit lampsAll lit msgT lvlAt lampAt tst tframe stage startDark
     set level $n
     set first [lindex $lvlAt $n]
     set last [expr {[lindex $lvlAt [expr {$n + 1}]] - 1}]
     for {set i 0} {$i < 64} {incr i} { set lit($i) 0 }
     set lampsLit 0
-    set lampsAll [expr {([lindex $lampAt [expr {$last + 1}]] - [lindex $lampAt $first]) / 2}]
-    set dark 0
+    set lampsAll [expr {([lindex $lampAt [expr {$last + 1}]] - [lindex $lampAt $first]) / 4}]
+    set dark $startDark
+    set startDark 0
+    set stage [expr {min(5, $dark / 1000)}]
     set frames 0
     set spawnS $first
     set hy 3200
     set vx 0
     set vy 0
     set ground 0
+    raster on @gametbl@
     enter $first 512
     while {1} {
         waitFrame
@@ -725,6 +942,7 @@ proc play {n} {
         set r [step]
         show
         if {($frames & 15) == 0} { night }
+        if {($frames & 7) == 0} { waves }
         soundTick
         if {$msgT > 0} {
             incr msgT -1
@@ -736,36 +954,83 @@ proc play {n} {
     }
 }
 
+proc waitFrames {n} {
+    for {set i 0} {$i < $n} {incr i} { waitFrame }
+}
+
 # ---- The title and the end ----
 
+# The title: the logo in rows 3 to 6, the text on the bands of the dusk,
+# the roofs of the town, the hero on the cobbles, and a line of text that
+# moves to the left, one pixel each frame, with the fine scroll of $D016
+# in row 23.
 proc title {} {
-    poke 53281 0
-    poke 53280 0
+    global tst demo frames
+    blank
+    poke 53269 0
+    raster on @titletbl@
     clearRows 0 24
-    at 6 14 7
-    puts -nonewline "LAMPLIGHTER"
-    at 9 2 15
+    copy -16264 @logo@ 160
+    fill -10120 160 15
+    at 9 2 1
     puts -nonewline "Night falls on a hill town, and you"
-    at 10 2 15
+    at 10 2 1
     puts -nonewline "carry the last flame. Light each lamp"
-    at 11 2 15
+    at 11 2 1
     puts -nonewline "of a street before the night comes."
-    at 14 2 14
-    puts -nonewline "Joystick in port 2: walk and jump."
-    at 15 2 14
-    puts -nonewline "Keys: A and D walk, W or Space jump."
-    at 18 10 1
+    at 13 7 7
     puts -nonewline "Press fire to start"
-    at 24 2 11
+    for {set r 0} {$r < 5} {incr r} {
+        copy [expr {-15704 + 40 * $r}] [expr {@near@ + @nearW@ * $r}] 40
+    }
+    fill -9560 200 15
+    fill -15504 40 @cobble@
+    fill -9360 40 12
+    fill -9320 40 7
+    at 24 2 3
     puts -nonewline "Lamplighter (C) 2026 Jeremy Collins"
-    for {set c 8} {$c < 32} {incr c} { cell 21 $c 160 9 }
+    poke -15368 16
+    poke -15367 28
     poke 53248 172
-    poke 53249 198
-    poke 53250 172
-    poke 53251 198
+    poke 53249 206
+    poke 53250 178
+    poke 53251 188
     poke 53264 0
     poke 53269 3
-    waitFire
+    unblank
+    if {$tst} { return }
+    set p 0
+    set fine 7
+    set t 0
+    while {1} {
+        waitFrame
+        incr frames
+        incr t
+        set g [expr {($frames >> 2) & 3}]
+        poke -15367 [expr {28 + ($g == 3 ? 1 : $g)}]
+        incr fine -1
+        if {$fine < 0} {
+            set fine 7
+            copy -15464 -15463 39
+            set ch [peek [expr {@scroll@ + $p}]]
+            if {$ch == 0} {
+                set p 0
+                set ch 32
+            } else {
+                incr p
+            }
+            poke -15425 $ch
+        }
+        poke @scrollv@ [expr {16 | $fine}]
+        if {$demo} {
+            if {$t > 120} { break }
+        } elseif {([peek 56320] & 16) == 0 || [peek 197] == 60} {
+            break
+        }
+    }
+    while {([peek 56320] & 16) == 0 || [peek 197] == 60} {}
+    poke @scrollv@ 16
+    fadeOut
 }
 
 proc message {col color} {
@@ -776,7 +1041,7 @@ proc message {col color} {
 # ---- The start ----
 
 for {set i 0} {$i < 64} {incr i} { set sin64($i) [lindex $sinTable $i] }
-spritesOn
+video
 set going 1
 while {$going} {
     title
@@ -793,7 +1058,7 @@ while {$going} {
             tune 1
             incr n
         } else {
-            message 2 12
+            message 2 1
             puts -nonewline "Night fell. Press fire to try again."
             if {$tst} {
                 puts "\nnight fell at level [expr {$n + 1}], score $score"

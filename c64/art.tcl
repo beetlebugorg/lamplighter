@@ -1,0 +1,367 @@
+# The art of Lamplighter for the Commodore 64: the font, the tiles, the
+# sprites, the layers of the backdrop, and the logo of the title, as
+# text. c64/build.tcl sources this file and turns the art into bytes for
+# ztcl::board::data. The colors follow the look of ui/view.tcl: a dusk
+# sky in bands, blue hills, black roofs with gold windows, purple stone,
+# and a hero in a blue cloak with a flame on a pole.
+#
+# A tile is a multicolor character: 4 wide pixels in each of 8 rows.
+# "." is the background, "a" the color $D022, "b" the color $D023
+# (black), and "c" the color of the cell. A letter of the font is a
+# hires character: 8 pixels in each of 8 rows, "#" for a set pixel.
+# A sprite is multicolor, 12 by 21: "." is clear, "k" is $D025 (black),
+# "o" is the color of the sprite, and "s" is $D026.
+#
+# Copyright (C) 2026 Jeremy Collins
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# ---- The font: capitals, digits, and the marks of the text ----
+
+# Each glyph is 7 rows of 5 pixels; the bytes put it at the left of the
+# cell with a row of space on top.
+set font {
+    A {.###. #...# #...# ##### #...# #...# #...#}
+    B {####. #...# #...# ####. #...# #...# ####.}
+    C {.###. #...# #.... #.... #.... #...# .###.}
+    D {####. #...# #...# #...# #...# #...# ####.}
+    E {##### #.... #.... ####. #.... #.... #####}
+    F {##### #.... #.... ####. #.... #.... #....}
+    G {.###. #...# #.... #.### #...# #...# .####}
+    H {#...# #...# #...# ##### #...# #...# #...#}
+    I {.###. ..#.. ..#.. ..#.. ..#.. ..#.. .###.}
+    J {..### ...#. ...#. ...#. ...#. #..#. .##..}
+    K {#...# #..#. #.#.. ##... #.#.. #..#. #...#}
+    L {#.... #.... #.... #.... #.... #.... #####}
+    M {#...# ##.## #.#.# #.#.# #...# #...# #...#}
+    N {#...# ##..# #.#.# #..## #...# #...# #...#}
+    O {.###. #...# #...# #...# #...# #...# .###.}
+    P {####. #...# #...# ####. #.... #.... #....}
+    Q {.###. #...# #...# #...# #.#.# #..#. .##.#}
+    R {####. #...# #...# ####. #.#.. #..#. #...#}
+    S {.#### #.... #.... .###. ....# ....# ####.}
+    T {##### ..#.. ..#.. ..#.. ..#.. ..#.. ..#..}
+    U {#...# #...# #...# #...# #...# #...# .###.}
+    V {#...# #...# #...# #...# #...# .#.#. ..#..}
+    W {#...# #...# #...# #.#.# #.#.# ##.## #...#}
+    X {#...# #...# .#.#. ..#.. .#.#. #...# #...#}
+    Y {#...# #...# .#.#. ..#.. ..#.. ..#.. ..#..}
+    Z {##### ....# ...#. ..#.. .#... #.... #####}
+    0 {.###. #..## #.#.# #.#.# ##..# #...# .###.}
+    1 {..#.. .##.. ..#.. ..#.. ..#.. ..#.. .###.}
+    2 {.###. #...# ....# ..##. .#... #.... #####}
+    3 {####. ....# ....# .###. ....# ....# ####.}
+    4 {...#. ..##. .#.#. #..#. ##### ...#. ...#.}
+    5 {##### #.... ####. ....# ....# #...# .###.}
+    6 {.###. #.... #.... ####. #...# #...# .###.}
+    7 {##### ....# ...#. ..#.. .#... .#... .#...}
+    8 {.###. #...# #...# .###. #...# #...# .###.}
+    9 {.###. #...# #...# .#### ....# ....# .###.}
+    . {..... ..... ..... ..... ..... .##.. .##..}
+    , {..... ..... ..... ..... .##.. ..#.. .#...}
+    : {..... .##.. .##.. ..... .##.. .##.. .....}
+    ! {..#.. ..#.. ..#.. ..#.. ..#.. ..... ..#..}
+    ' {..#.. ..#.. .#... ..... ..... ..... .....}
+    - {..... ..... ..... .###. ..... ..... .....}
+    / {....# ...#. ...#. ..#.. .#... .#... #....}
+    ( {...#. ..#.. .#... .#... .#... ..#.. ...#.}
+    ) {.#... ..#.. ...#. ...#. ...#. ..#.. .#...}
+}
+
+# The screen code of a glyph: the code that CHROUT writes for the
+# character in the lowercase set. A letter has two codes, one for each
+# case, with the same glyph.
+proc glyphCodes {ch} {
+    if {[string is alpha $ch]} {
+        set n [expr {[scan $ch %c] - 64}]
+        return [list $n [expr {$n + 64}]]
+    }
+    return [list [scan $ch %c]]
+}
+
+# The 8 bytes of a glyph.
+proc glyphBytes {rows} {
+    set out {0}
+    foreach r $rows {
+        set b 0
+        foreach c [split $r ""] { set b [expr {($b << 1) | ($c eq "#")}] }
+        lappend out [expr {$b << 2}]
+    }
+    return $out
+}
+
+# ---- The tiles ----
+
+# The bytes of a multicolor tile: 8 rows of 4 wide pixels.
+proc mcBytes {rows} {
+    if {[llength $rows] != 8} { error "a tile has 8 rows: $rows" }
+    set out {}
+    foreach r $rows {
+        if {[string length $r] != 4} { error "a row of a tile has 4 pixels: $r" }
+        set b 0
+        foreach c [split $r ""] { set b [expr {($b << 2) | [string first $c ".abc"]}] }
+        lappend out $b
+    }
+    return $out
+}
+
+# The bytes of a hires tile: 8 rows of 8 pixels.
+proc hiBytes {rows} {
+    set out {}
+    foreach r $rows {
+        set b 0
+        foreach c [split $r ""] { set b [expr {($b << 1) | ($c eq "#")}] }
+        lappend out $b
+    }
+    return $out
+}
+
+# The named tiles of the street. The game draws a cell with the code of
+# a tile and a color: 8 + the color of "c" for a multicolor tile.
+# Each solid tile, from cobble to water, has a code from the first code
+# of the solid tiles on, so a lamp post stops at the first of them.
+set tiles {
+    dither  {a.a. .a.a a.a. .a.a .a.. ...a .... ....}
+    star1   {.... .... ..c. .... .... .... .... ....}
+    star2   {.... .c.. .... .... .... .... ..c. ....}
+    post    {.b.. .b.. .b.. .b.. .b.. .b.. .b.. .b..}
+    lamp    {.bb. bbbb bccb bccb bccb .bb. .b.. .b..}
+    spring  {cccc .bb. cccc .bb. cccc .bb. bbbb ....}
+    gate    {b.c. b.c. b.c. b.c. b.c. b.c. b.c. b.c.}
+    gatetop {bbbb b.c. b.c. b.c. b.c. b.c. b.c. b.c.}
+    cobble  {cccc cbcc bbbb ccbc cbcc bbbb cccb bbbb}
+    brick   {cccb cccb bbbb cbcc cbcc bbbb cccb cccb}
+    brick2  {cbcc cbcc bbbb cccb cccb bbbb cbcc cbcc}
+    ledge   {cccc cccc bbbb .b.b .... .... .... ....}
+    board   {cccc cbcc bbbb .... .... .... .... ....}
+    water   {.... a..a .aa. cccc cccc cccc cccc cccc}
+    water2  {.... .a.a a.a. cccc cccc cccc cccc cccc}
+    deep    {cccc ccac cccc acc. cccc cccc ccca cccc}
+    deep2   {cccc acc. cccc cccc ccac cccc cccc ccca}
+}
+# The second frame of each animated tile: water and deep swap with
+# water2 and deep2 every 8 frames.
+set solid {cobble brick brick2 ledge board water water2 deep deep2}
+
+# The cells of the bar of the light: 0 to 8 pixels of 8 set, hires.
+proc barBytes {n} {
+    set row [expr {(0xff00 >> $n) & 0xff}]
+    return [list 0 255 [expr {$row | 0x81}] [expr {$row | 0x81}] [expr {$row | 0x81}] [expr {$row | 0x81}] 255 0]
+}
+
+# ---- The backdrop ----
+
+# The far hills: a line of round hills in blue, with a period of 32
+# columns, rows 12 to 16 of the screen. The near town: black roofs with
+# gold windows, a period of 48 columns, rows 17 to 21. Each layer is a
+# picture of wide pixels that build.tcl cuts into tiles.
+proc hillHeight {x} {
+    # x in wide pixels, 0 to 127; the height in rows of pixels, 0 to 40.
+    set t [expr {$x * 6.283185307 / 128.0}]
+    expr {int(round(20 + 8 * sin($t) + 5 * sin(3 * $t + 1.0) + 2 * sin(5 * $t + 2.0)))}
+}
+
+# The far layer as a list of 40 rows of 128 wide pixels.
+proc farPicture {} {
+    set rows {}
+    for {set y 0} {$y < 40} {incr y} {
+        set r ""
+        for {set x 0} {$x < 128} {incr x} {
+            append r [expr {40 - $y <= [hillHeight $x] ? "c" : "."}]
+        }
+        lappend rows $r
+    }
+    return $rows
+}
+
+# The houses of the near layer: {x width wall-top} in wide pixels and
+# rows of pixels; the picture is 192 wide pixels by 40 rows.
+set houses {
+    {2 18 14} {24 14 20} {42 22 10} {68 12 22} {84 20 16} {108 16 12}
+    {128 24 18} {156 14 8} {174 16 20}
+}
+
+proc nearPicture {} {
+    global houses
+    for {set y 0} {$y < 40} {incr y} { set row($y) [string repeat . 192] }
+    foreach h $houses {
+        lassign $h x0 w top
+        set peak [expr {$top - $w / 3}]
+        for {set x $x0} {$x < $x0 + $w} {incr x} {
+            set mid [expr {$x0 + $w / 2.0}]
+            # The roof: a slope from the peak at the middle.
+            set ry [expr {int($peak + abs($x + 0.5 - $mid) * 2.0 * ($top - $peak) / $w)}]
+            for {set y [expr {max(0, $ry)}]} {$y < 40} {incr y} {
+                set row($y) [string replace $row($y) $x $x b]
+            }
+        }
+        # Two windows with a gold light, 2 by 4 wide pixels.
+        foreach wx [list [expr {$x0 + $w / 4}] [expr {$x0 + 3 * $w / 4 - 2}]] {
+            for {set y [expr {$top + 4}]} {$y < $top + 9 && $y < 40} {incr y} {
+                set row($y) [string replace $row($y) $wx [expr {$wx + 1}] cc]
+            }
+        }
+        # A chimney.
+        set cx [expr {$x0 + $w / 4}]
+        for {set y [expr {$peak - 3}]} {$y < $peak + 4} {incr y} {
+            if {$y >= 0} { set row($y) [string replace $row($y) $cx [expr {$cx + 1}] bb] }
+        }
+    }
+    set rows {}
+    for {set y 0} {$y < 40} {incr y} { lappend rows $row($y) }
+    return $rows
+}
+
+# ---- The sprites ----
+
+# The hero, as ui/view.tcl draws it, at 2/3 of its size: a flat black
+# hat wider than the head, a face, a cloak, and a pole from the hand up
+# past the hat, with the flame at its top. The hero has no legs: a walk
+# moves the bottom of the face up and down, as the bob of the main game,
+# and a jump stretches the hero, taller and narrower. "k" is the hat
+# (black), "o" the cloak (cyan, the nearest C64 color to the cloak of
+# the main game), and "s" the face and the pole (light red, the nearest
+# to the face and to the pole). The hero faces right; the pole leans out
+# in front.
+proc heroArt {faceTop faceBottom cloakL cloakR cloakTop {hem 0}} {
+    for {set y 0} {$y < 21} {incr y} { set row($y) [string repeat . 12] }
+    proc put {y x0 x1 c} {
+        upvar row row
+        for {set x $x0} {$x <= $x1} {incr x} { set row($y) [string replace $row($y) $x $x $c] }
+    }
+    # The cloak, with a hem that sways in a walk.
+    for {set y $cloakTop} {$y <= 20} {incr y} {
+        set l $cloakL; set r $cloakR
+        if {$y == 20 && $hem} { incr l $hem; incr r $hem }
+        put $y $l $r o
+    }
+    # The face, then the hat over it, a column wider at each side.
+    for {set y $faceTop} {$y <= $faceBottom} {incr y} { put $y $cloakL [expr {$cloakR - 2}] s }
+    put [expr {$faceTop - 1}] [expr {$cloakL - 1}] [expr {$cloakR - 1}] k
+    # The pole: from the hand in the front half of the cloak up to row
+    # 3, one column out above the cloak, so it leans as in the main game.
+    for {set y 3} {$y <= 17} {incr y} {
+        set x [expr {$y < $cloakTop ? $cloakR : $cloakR - 1}]
+        put $y $x $x s
+    }
+    set out {}
+    for {set y 0} {$y < 21} {incr y} { lappend out $row($y) }
+    return $out
+}
+
+# The frames of the hero: idle, 4 of a walk (the bob of the face and
+# the sway of the hem), and a jump (taller and narrower).
+proc heroFrames {} {
+    list \
+        [heroArt 8 11 4 8 12] \
+        [heroArt 8 12 4 8 12 1] \
+        [heroArt 8 11 4 8 12] \
+        [heroArt 8 10 4 8 12 -1] \
+        [heroArt 8 11 4 8 12] \
+        [heroArt 6 10 4 7 11]
+}
+
+# The frames of the flame: an oval of orange (the color of the sprite)
+# with light red tips. Its base is at row 20 and column 5; the game puts
+# it at the top of the pole. The color of the sprite also goes to gold
+# now and then, as the core of the main game.
+set flameShapes {
+    {.....s...... ....sos..... ....ooo..... ...soooos... ....ooo..... .....o......}
+    {......s..... .....ss..... ....sos..... ....ooo..... ...soooos... ...soooos... ....ooo..... .....o......}
+    {....s....... ....os...... ...sooo..... ...ooooos... ....ooo..... .....o......}
+}
+set flames [lmap f $flameShapes {
+    concat [lrepeat [expr {21 - [llength $f]}] ............] $f
+}]
+
+# The light of a lamp: a disc of dots, yellow in the middle and light red
+# at the edge, fewer dots at the edge. The sprite is twice as wide and
+# twice as high on the screen.
+proc haloArt {} {
+    set rows {}
+    for {set y 0} {$y < 21} {incr y} {
+        set r ""
+        for {set x 0} {$x < 12} {incr x} {
+            set d [expr {hypot(($x - 5.5) * 2, ($y - 10) * 1.0) / 11.0}]
+            if {$d < 0.4 && ($x + $y) % 2 == 0} {
+                append r o
+            } elseif {$d < 0.7 && ($x + $y) % 2 == 0 && $y % 2 == 0} {
+                append r s
+            } elseif {$d < 0.95 && $x % 2 == 0 && $y % 4 == 0} {
+                append r s
+            } else {
+                append r .
+            }
+        }
+        lappend rows $r
+    }
+    return $rows
+}
+
+# The 63 bytes of a multicolor sprite from 21 rows of 12 wide pixels.
+proc spriteBytes {rows} {
+    if {[llength $rows] != 21} { error "a sprite has 21 rows" }
+    set out {}
+    foreach r $rows {
+        if {[string length $r] != 12} { error "a row of a sprite has 12 pixels: $r" }
+        set v 0
+        foreach c [split $r ""] { set v [expr {($v << 2) | [string first $c ".kos"]}] }
+        lappend out [expr {($v >> 16) & 255}] [expr {($v >> 8) & 255}] [expr {$v & 255}]
+    }
+    lappend out 0
+    return $out
+}
+
+proc mirror {rows} { lmap r $rows { string reverse $r } }
+
+
+# ---- The logo of the title ----
+
+# The letters of the logo, 6 by 7 big pixels each; a big pixel is 2 wide
+# pixels by 4 rows, so a letter is 3 columns and 3.5 rows of characters.
+set logoFont {
+    L {##.... ##.... ##.... ##.... ##.... ##.... ######}
+    A {.####. ##..## ##..## ######  ##..## ##..## ##..##}
+    M {##...# ###.## ###### ##.#.# ##...# ##...# ##...#}
+    P {#####. ##..## ##..## #####. ##.... ##.... ##....}
+    I {.####. ..##.. ..##.. ..##.. ..##.. ..##.. .####.}
+    G {.####. ##.... ##.... ##.### ##..## ##..## .#####}
+    H {##..## ##..## ##..## ###### ##..## ##..## ##..##}
+    T {###### ..##.. ..##.. ..##.. ..##.. ..##.. ..##..}
+    E {###### ##.... ##.... #####. ##.... ##.... ######}
+    R {#####. ##..## ##..## #####. ##.##. ##..## ##..##}
+}
+
+# The logo as a picture of wide pixels: 7 big rows of 4 pixel rows. The
+# top of each letter is gold ("c"), the bottom orange ("a"), and a black
+# shadow ("b") falls down and to the right.
+proc logoPicture {word} {
+    global logoFont
+    set w [expr {[string length $word] * 14}]
+    for {set y 0} {$y < 32} {incr y} { set row($y) [string repeat . $w] }
+    set lx 0
+    foreach ch [split $word ""] {
+        set rows [dict get $logoFont $ch]
+        for {set by 0} {$by < 7} {incr by} {
+            set r [lindex $rows $by]
+            for {set bx 0} {$bx < 6} {incr bx} {
+                if {[string index $r $bx] ne "#"} continue
+                for {set dy 0} {$dy < 4} {incr dy} {
+                    set y [expr {$by * 4 + $dy}]
+                    set x [expr {$lx + $bx * 2}]
+                    set c [expr {$y < 14 ? "c" : "a"}]
+                    set row($y) [string replace $row($y) $x [expr {$x + 1}] $c$c]
+                    # The shadow, 1 wide pixel right and 2 rows down.
+                    set sy [expr {$y + 2}]
+                    set sx [expr {$x + 2}]
+                    if {$sy < 32 && $sx < $w && [string index $row($sy) $sx] eq "."} {
+                        set row($sy) [string replace $row($sy) $sx $sx b]
+                    }
+                }
+            }
+        }
+        incr lx 14
+    }
+    set rows {}
+    for {set y 0} {$y < 32} {incr y} { lappend rows $row($y) }
+    return $rows
+}
