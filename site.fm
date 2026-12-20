@@ -28,6 +28,7 @@ pages {
     docs/how-to-play.md   how-to-play.html  "How to play"
     docs/tutorial.md      tutorial.html     Tutorial
     docs/levels.md        levels.html       Levels
+    docs/c64.md           c64.html          "Commodore 64"
     group Source
     docs/build.md         build.html        "Build from source"
 }

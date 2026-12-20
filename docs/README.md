@@ -20,5 +20,6 @@ Lamplighter is a platform game for one player. Night falls on a hill town, and y
 
 - [How to play](how-to-play.md): the keys, the taps, and the rules.
 - [Levels](levels.md): the hand levels and the streets.
+- [Commodore 64](c64.md): the version for the C64 and the VICE emulator.
 - [Build from source](build.md): run the game, the tests, and the bundles.
 - [Tutorial](tutorial.md): learn Tk with the game.

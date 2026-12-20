@@ -20,6 +20,8 @@ Lamplighter is a platform game for one player. Night falls on a hill town, and y
 
 Each release has a `SHA256SUMS` file. The links work from the first release.
 
+The folder [`c64/`](c64/README.md) has a version for the Commodore 64. ztcl compiles it to a `.prg` file that runs on a C64 or in the VICE emulator.
+
 ![The endless street](https://beetlebugorg.github.io/lamplighter/images/run.png)
 
 ## Run from source
