@@ -20,7 +20,7 @@ env:
   ZTK_VERSION: 1.0.0-beta.8
   # The ztcl commit with the C64 compiler that the game needs, until a
   # release of ztcl has it.
-  ZTCL_C64_COMMIT: 5d398c454d
+  ZTCL_C64_COMMIT: 553cb3a344
 jobs:
   linux:
     runs-on: ubuntu-latest

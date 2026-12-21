@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **The C64 street in multicolor characters:** the play field has multicolor characters with colors for each band of the street, set by a raster interrupt with the KERNAL off. The lamps and the layers of the street are easy to see. The hills and the town of the title are in characters.
+- **The street slides in:** at the edge of a screen, the next street slides in from the side, one column every 2 frames.
+- **A version for the NES:** the folder `nes/` builds `build/lamplighter.nes` with `ztcl::nes`, with the same 5 levels.
+- **One set of rules:** `game/rules.tcl` has the rules of the game once, for the C64 and the NES. Each version keeps only its own video, sound, and input.
+- **Keys and music on the C64:** the arrow keys move the hero, and the SID plays music.
+
 ## 0.2.0 (2026-12-20)
 
 - **The Commodore 64 version:** the folder `c64/` has the 5 hand levels in the 6502 subset of ztcl, with the physics of the core, the night, a score, and the sound of the SID. `c64/build.tcl` reads `core/levels.tcl` and compiles a `.prg` file with `ztcl::c64`. The game runs at 60 frames a second on the NTSC C64, and at the same speed on a PAL C64, with no late frame of play. It has stone in three tones, the light of the lamps on the stone and the water, a hero in the style of the main game, and a raster table for each stage of the night. The file runs in VICE (`x64sc -ntsc`) and on a C64. Each release has the file `lamplighter-c64.prg`. The docs site has the pages Commodore 64 and C64 techniques.
